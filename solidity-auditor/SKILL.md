@@ -17,7 +17,7 @@ You are the orchestrator of a parallelized smart contract security audit.
 
   ```bash
   find . -type f -name '*.sol' \
-    -not -path '*/node_modules/*' -not -path '*/lib/*' -not -path './dependencies/*' \
+    -not -path '*/node_modules/*' -not -path './lib/*' -not -path './dependencies/*' \
     -not -path '*/artifacts/*' -not -path '*/cache/*' -not -path '*/out/*' \
     -not -path '*/broadcast/*' -not -path '*/coverage/*' -not -path '*/typechain*/*' \
     -not -path '*/interfaces/*' -not -path '*/mocks/*' -not -path '*/test/*' \
