@@ -51,7 +51,7 @@ Start at **100**, deduct: partial attack path **-20**, bounded non-compounding i
 ## Safe patterns (do not flag)
 
 - `unchecked` in 0.8+ (but verify the reasoning is correct)
-- Explicit narrowing casts in 0.8+ (reverts on overflow)
+- Integer narrowing casts with SafeCast, explicit range checks, or proven value bounds
 - MINIMUM_LIQUIDITY burn on first deposit
 - SafeERC20 (`safeTransfer`/`safeTransferFrom`)
 - `nonReentrant` (only flag cross-contract attacks)
