@@ -16,6 +16,7 @@ Prove the vulnerable state exists in a live deployment.
 
 - Structurally impossible (enforced invariant prevents it) → **REJECTED**
 - Requires privileged actions outside normal operation → **DEMOTE**
+- Requires a value outside any achievable real-world range → **DEMOTE** — real in source, dormant in live state. Covers an oracle deviation only reachable by moving spot with uneconomic capital, and a Chainlink `minAnswer`/`maxAnswer` bound on a deep-liquidity asset that cannot realistically reach it. It does **not** cover volatile, depeggable or collapsible assets: the Chainlink LUNA/USD feed stayed at its hardcoded `minAnswer` of $0.10 during the May 2022 LUNA crash while the market price collapsed, so a missing bounds check on such an asset **clears**. Read the feed's actual `minAnswer`/`maxAnswer` and the asset's realistic floor and ceiling, and state the specific live value the attack needs.
 - Achievable through normal usage or common token behaviors → **clears**, continue
 
 ## Gate 3 — Trigger
@@ -39,6 +40,7 @@ No amplifier named → **REJECTED**. Amplifier named → judge it on that unpriv
 Prove material harm to an identifiable victim.
 
 - Self-harm only → **REJECTED**
+- Permissionless call whose funds route to a fixed non-caller recipient (`owner()`, a hardcoded treasury or fund address) → the caller's profit is not the test, **victim harm is**. If the funds are user deposits or value users are owed, those users are victims even when the caller gains nothing → judge on that loss (**CONFIRMED** if material, **DEMOTE** if dust). If the recipient is the rightful owner of the funds (for example a fee sweep to the protocol treasury) there is no identifiable victim → **REJECTED**. Check whose value is actually moving before scoring a "withdraw-all" or "excessive privilege" hit.
 - Dust-level, no compounding → **DEMOTE**
 - Material loss to identifiable victim → **CONFIRMED**
 
@@ -63,7 +65,7 @@ Start at **100**, deduct: partial attack path **-20**, bounded non-compounding i
 Before finalizing leads, promote where warranted:
 
 - **Cross-contract echo.** Same root cause confirmed as FINDING in one contract → promote in every contract where the identical pattern appears.
-- **Multi-agent convergence.** 2+ agents flagged same area, lead was demoted (not rejected) → promote to FINDING at confidence 75.
+- **Multi-agent convergence.** 2+ agents flagged same area, lead was demoted (not rejected) → promote to FINDING at confidence 75. Convergence is a prioritization signal, not independent confirmation: the agents share a model and correlate their mistakes, so agreement alone never clears a gate. A promoted convergence finding still passes Gates 1-4 against live state, and a single-agent lead that does pass them is a real finding regardless of how many agents missed it.
 - **Partial-path completion.** Only weakness is incomplete trace but path is reachable and unguarded → promote to FINDING at confidence 75, **description only — a deliberate exception to the threshold**. 75 clears the line, so this finding would otherwise carry a **Fix** block; it does not, because the trace it would fix was never completed. The other two promotions above take their **Fix** block normally.
 
 ## Leads

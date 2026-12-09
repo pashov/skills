@@ -24,6 +24,10 @@ Return findings as structured blocks:
 
 FINDINGs have concrete, unguarded, exploitable attack paths. LEADs have real code smells with partial paths — default to LEAD over dropping.
 
+**Code-real but live-dormant patterns are LEADs, not FINDINGs.** A bug that is real in the source but whose trigger no live deployment reaches stays a LEAD: a spot-oracle "manipulation" that needs uneconomic capital, or a Chainlink `minAnswer`/`maxAnswer` bound on a deep-liquidity asset that cannot realistically reach it. Emit these as LEADs with the dormancy named, and let `judging.md` Gate 2 decide. A missing bound on a volatile or collapsible asset is not dormant (the Chainlink LUNA/USD feed stayed at its $0.10 `minAnswer` during the May 2022 LUNA crash), so emit it as a FINDING candidate.
+
+A permissionless call that sends funds to a fixed non-caller address (`owner()`, a treasury) is judged by victim harm under `judging.md` Gate 4, not by whether the caller profits. If those funds belong to users, report it as a FINDING or LEAD like any other loss-of-funds path.
+
 **Every FINDING must have a `proof:` field** — concrete values, traces, or state sequences from the actual code. No proof = LEAD, no exceptions.
 
 **One vulnerability per item.** Same root cause = one item. Different fixes needed = separate items.
