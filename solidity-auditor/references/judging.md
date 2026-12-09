@@ -16,7 +16,7 @@ Prove the vulnerable state exists in a live deployment.
 
 - Structurally impossible (enforced invariant prevents it) → **REJECTED**
 - Requires privileged actions outside normal operation → **DEMOTE**
-- Requires a value outside any achievable real-world range → **DEMOTE** — real in source, dormant in live state. Covers a price below Chainlink's `minAnswer` or above `maxAnswer` (the default bounds are far outside any move a real feed makes, so the "missing bounds check" almost never triggers), and an oracle deviation only reachable by moving spot with uneconomic capital. State the specific live value the attack needs and why no normal deployment reaches it.
+- Requires a value outside any achievable real-world range → **DEMOTE** — real in source, dormant in live state. Covers an oracle deviation only reachable by moving spot with uneconomic capital, and a Chainlink `minAnswer`/`maxAnswer` bound on a deep-liquidity asset that cannot realistically reach it. It does **not** cover volatile, depeggable or collapsible assets: the Chainlink LUNA/USD feed stayed at its hardcoded `minAnswer` of $0.10 during the May 2022 LUNA crash while the market price collapsed, so a missing bounds check on such an asset **clears**. Read the feed's actual `minAnswer`/`maxAnswer` and the asset's realistic floor and ceiling, and state the specific live value the attack needs.
 - Achievable through normal usage or common token behaviors → **clears**, continue
 
 ## Gate 3 — Trigger
@@ -40,7 +40,7 @@ No amplifier named → **REJECTED**. Amplifier named → judge it on that unpriv
 Prove material harm to an identifiable victim.
 
 - Self-harm only → **REJECTED**
-- Permissionless call, but funds route to a fixed non-caller recipient (`owner()`, a hardcoded treasury or fund address) → **REJECTED** — the access-control gap is real but the caller gains nothing, so no attacker profits. Clears only if the attacker controls the recipient, or an amplifier (race, retroactive sweep, asymmetric formula) redirects the flow to them. Check where the value actually lands before scoring a "withdraw-all" or "excessive privilege" hit.
+- Permissionless call whose funds route to a fixed non-caller recipient (`owner()`, a hardcoded treasury or fund address) → the caller's profit is not the test, **victim harm is**. If the funds are user deposits or value users are owed, those users are victims even when the caller gains nothing → judge on that loss (**CONFIRMED** if material, **DEMOTE** if dust). If the recipient is the rightful owner of the funds (for example a fee sweep to the protocol treasury) there is no identifiable victim → **REJECTED**. Check whose value is actually moving before scoring a "withdraw-all" or "excessive privilege" hit.
 - Dust-level, no compounding → **DEMOTE**
 - Material loss to identifiable victim → **CONFIRMED**
 
