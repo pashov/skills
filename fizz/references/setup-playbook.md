@@ -105,7 +105,7 @@ The same caveat applies to any dependency whose npm package exposes interfaces w
 
 ## Tooling: Medusa Install
 
-Medusa has **no Chocolatey/Homebrew package** on most setups — install it from the GitHub release binary (`crytic/medusa`) and put it on `PATH` before running a Medusa campaign. Echidna installs normally. Confirm both resolve (`medusa version`, `echidna --version`) during setup so a campaign does not fail late on a missing binary.
+Medusa installs with `brew install medusa` on macOS and Linux. **Homebrew is not available on Windows**, and Crytic's install guide lists no Windows package manager, so install the release binary from `crytic/medusa` GitHub releases, or build it with `go install github.com/crytic/medusa@latest`, and put it on `PATH` before running a Medusa campaign. Echidna installs normally. Confirm both resolve (`medusa version`, `echidna --version`) during setup so a campaign does not fail late on a missing binary.
 
 ## Background Agent Reliability
 
