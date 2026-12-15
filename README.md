@@ -39,6 +39,24 @@ update skills to latest version
 | [solidity-auditor](solidity-auditor/) | Solidity AI security audit - hundreds of Critical/High vulnerabilities found    |
 | [x-ray](x-ray/)                       | Pre-audit scan with threat model, invariants, entry points, and git analysis    |
 
+## Used by
+
+<p align="center">
+  <img src="static/used-by/used-by-banner.svg" alt="Used by Shoggoth, Orion Finance, Trading Strategy, Horizon, KittyPunch, Camelot, and Yuzu Money" width="100%">
+</p>
+
+<p align="center">
+  <sub>
+    <a href="https://wildcat.finance">Shoggoth</a> &nbsp;&middot;&nbsp;
+    <a href="https://orionfinance.ai">Orion Finance</a> &nbsp;&middot;&nbsp;
+    <a href="https://tradingstrategy.ai">Trading Strategy</a> &nbsp;&middot;&nbsp;
+    <a href="https://horizon.win">Horizon</a> &nbsp;&middot;&nbsp;
+    <a href="https://kittypunch.xyz">KittyPunch</a> &nbsp;&middot;&nbsp;
+    <a href="https://camelot.exchange">Camelot</a> &nbsp;&middot;&nbsp;
+    <a href="https://yuzu.money">Yuzu Money</a>
+  </sub>
+</p>
+
 ---
 
 ## Contributing · Security · License · Contact
