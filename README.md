@@ -42,7 +42,7 @@ update skills to latest version
 ## Used by
 
 <p align="center">
-  <img src="static/used-by/used-by-banner.svg" alt="Used by Shoggoth, Orion Finance, Trading Strategy, Horizon, KittyPunch, Camelot, and Yuzu Money" width="100%">
+  <a href="https://wildcat.finance"><img src="static/used-by/shoggoth.svg" alt="Shoggoth" width="16.3%"></a><a href="https://orionfinance.ai"><img src="static/used-by/orion-finance.svg" alt="Orion Finance" width="13.48%"></a><a href="https://tradingstrategy.ai"><img src="static/used-by/trading-strategy.svg" alt="Trading Strategy" width="13.48%"></a><a href="https://horizon.win"><img src="static/used-by/horizon.svg" alt="Horizon" width="13.48%"></a><a href="https://kittypunch.xyz"><img src="static/used-by/kittypunch.svg" alt="KittyPunch" width="13.48%"></a><a href="https://camelot.exchange"><img src="static/used-by/camelot.svg" alt="Camelot" width="13.48%"></a><a href="https://yuzu.money"><img src="static/used-by/yuzu-money.svg" alt="Yuzu Money" width="16.3%"></a>
 </p>
 
 ---
