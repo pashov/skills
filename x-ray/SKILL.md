@@ -346,6 +346,8 @@ All output files go into the `x-ray/` directory. Write ALL FOUR files in a SINGL
 
 **Section 7 (Git History)**: Integrate `x-ray/git-security-analysis.json` into: Contributors, Review Signals, Hotspots, Security-Relevant Commits (score >= 5), Dangerous Area Evolution, Forked Dependencies, Tech Debt, Cross-Reference Synthesis (2-4 bullets connecting git signals to Sections 2-3).
 
+**History warning (required when present)**: Read `meta.history_warning` in the JSON. If it is non-null, copy it verbatim into the `> History warning:` line at the top of the git history section (see `references/templates.md`), and state in one sentence which sections below are thin because of it. A shallow or history-less checkout makes fix candidates, hotspots and late-change signals incomplete, so treat an empty result in those sections as "unknown", never as "clean". If it is null, omit the line.
+
 ### Branch scoping (CRITICAL)
 
 The git analysis is scoped to the **current branch only** (HEAD). The `git_branch` field in the JSON meta tells you which branch was analyzed. All git signals (fix candidates, hotspots, dangerous areas, late changes) reflect ONLY commits reachable from HEAD — not other branches.
