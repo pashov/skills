@@ -346,7 +346,7 @@ All output files go into the `x-ray/` directory. Write ALL FOUR files in a SINGL
 
 **Section 7 (Git History)**: Integrate `x-ray/git-security-analysis.json` into: Contributors, Review Signals, Hotspots, Security-Relevant Commits (score >= 5), Dangerous Area Evolution, Forked Dependencies, Tech Debt, Cross-Reference Synthesis (2-4 bullets connecting git signals to Sections 2-3).
 
-**History warning (required when present)**: Read `meta.history_warning` in the JSON. If it is non-null, copy it verbatim into the `> History warning:` line at the top of the git history section (see `references/templates.md`), and state in one sentence which sections below are thin because of it. A shallow or history-less checkout makes fix candidates, hotspots and late-change signals incomplete, so treat an empty result in those sections as "unknown", never as "clean". If it is null, omit the line.
+**History warning (required when present)**: Read `meta.history_warning` in the JSON. If it is non-null, copy it verbatim into the `> History warning:` line at the top of the git history section (see `references/templates.md`), and state in one sentence which sections below are thin because of it. A shallow checkout makes fix candidates, hotspots and late-change signals incomplete, so treat an empty result in those sections as "unknown", never as "clean". If it is null, omit the line.
 
 ### Branch scoping (CRITICAL)
 
@@ -356,7 +356,7 @@ The git analysis is scoped to the **current branch only** (HEAD). The `git_branc
 1. State the analyzed branch in the report header or git history section: "Analyzed branch: `[branch]` at `[commit]`".
 2. When describing fix commits or code changes from git history, always describe them as what the **current branch code** does — not what a fix "changed" if you cannot see the before/after on this branch.
 3. Never describe code state from other branches. The source files you read in Step 2 are the current branch's files — git history describes how those files evolved on this branch only.
-4. If the repo shape is `squashed_import` (1 commit), there is no meaningful evolution to describe — state this and skip fix/hotspot analysis.
+4. If the repo shape is `squashed_import` (1 commit), there is no meaningful evolution to describe — state this and skip fix/hotspot analysis. If it is `shallow_truncated`, the history is cut short rather than absent: report what the JSON shows, but treat missing signals as unknown.
 
 ### 3b. Generate & Validate Architecture SVG
 
