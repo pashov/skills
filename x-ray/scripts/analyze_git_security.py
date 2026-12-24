@@ -455,7 +455,9 @@ def parse_git_log(repo: str, src_dir: str) -> list[Commit]:
 # SECTION 1: REPO SHAPE
 # ═══════════════════════════════════════════════════════════════
 
-def analyze_repo_shape(commits: list[Commit], src_dir: str) -> dict:
+def analyze_repo_shape(
+    commits: list[Commit], src_dir: str, is_shallow: bool = False,
+) -> dict:
     if not commits:
         return {
             "classification": "empty",
@@ -499,7 +501,12 @@ def analyze_repo_shape(commits: list[Commit], src_dir: str) -> dict:
 
     # Classification
     classification = "normal_dev"
-    if len(source_commits) <= 1:
+    if is_shallow:
+        # Truncated history says nothing about how the repo was really built,
+        # so don't call it normal_dev or squashed_import.
+        classification = "shallow_truncated"
+        signals.append("Shallow clone: history is truncated, shape is unknown")
+    elif len(source_commits) <= 1:
         classification = "squashed_import"
         signals.append("Only 1 commit touches source files")
     elif len(source_commits) <= 3 and spread < 7:
@@ -1252,14 +1259,33 @@ def main() -> int:
     except subprocess.CalledProcessError:
         branch = "unknown"
 
+    # Detect a shallow checkout. Contest and bounty targets are often delivered
+    # as a shallow clone, which leaves every history-based signal below (fix
+    # candidates, late changes, dev patterns) with almost nothing to work from.
+    # Surface it explicitly so the consumer treats a thin history section as
+    # "unknown", not as "clean". A history-less snapshot is already covered by
+    # repo_shape's squashed_import classification.
+    is_shallow = run_git(
+        repo, "rev-parse", "--is-shallow-repository", allow_fail=True,
+    ).strip() == "true"
+
     # Phase 1: Collect git data
     commits = parse_git_log(repo, src_dir)
+
+    history_warning = None
+    if is_shallow:
+        history_warning = (
+            "Shallow clone detected — history is truncated, so fix-candidate, "
+            "late-change and developer-pattern analysis below is incomplete. "
+            "Ask the user for a full clone; do not run git fetch on their repo "
+            "unless they say so."
+        )
 
     # Phase 2: Find source files
     source_files = find_source_files(repo, src_dir)
 
     # Phase 3: Run analyzers
-    repo_shape = analyze_repo_shape(commits, src_dir)
+    repo_shape = analyze_repo_shape(commits, src_dir, is_shallow)
 
     # Build file→security-area cache once, shared by fix detection
     # and dangerous area analysis
@@ -1288,6 +1314,8 @@ def main() -> int:
             "generated_at": datetime.now(timezone.utc).isoformat(),
             "git_head": head,
             "git_branch": branch,
+            "is_shallow": is_shallow,
+            "history_warning": history_warning,
             "total_commits": len(commits),
             "total_source_files": len(source_files),
             "analysis_time_ms": elapsed_ms,
