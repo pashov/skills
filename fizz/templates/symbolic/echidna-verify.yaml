@@ -1,6 +1,7 @@
 # Echidna verification-mode config (symbolic execution / proofs).
 #
-# Requires Echidna >= 2.4 and bitwuzla on PATH. Keep echidna.yaml for fuzzing.
+# Requires the verification fixes in crytic/echidna#1681 and bitwuzla on PATH.
+# See the build check in symbolic-verification.md if the binary's revision is unknown.
 # Run from the project root with the same FOUNDRY_PROFILE as the suite build.
 # Prefix both the negative control and the real run with FOUNDRY_PROFILE=fuzz
 # only if the build uses that profile.

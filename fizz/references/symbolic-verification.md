@@ -1,8 +1,9 @@
 # Symbolic Verification (Echidna Verification Mode)
 
-Read this for the optional Step 10.5. It requires Echidna >= 2.4 and `bitwuzla` on `PATH`.
-The instructions target the 2.4.0 release and use a single symbolic call. Keep the Step 10
-fuzz campaign for stateful behaviour.
+Step 10.5 uses `bitwuzla` and an Echidna build containing the
+[verification fixes in #1681](https://github.com/crytic/echidna/pull/1681).
+These instructions were tested at [`b1ec118b`](https://github.com/crytic/echidna/commit/b1ec118b948d4d92cfe4602547d97486f6bd8d89).
+They cover a single symbolic call. Keep the Step 10 fuzz campaign for stateful behaviour.
 
 ## 1. Choosing properties
 
@@ -40,15 +41,15 @@ contract ProveMath is ExistingConversionTests {
 }
 ```
 
-Echidna 2.4.0 can report a failing inherited `forge-std` `assertEq` as `failed!` even though
-it does not emit `Panic(0x01)`. Check that the actual project and assertion library behave this
-way using the negative control below. Inspect any unexpected revert in a Foundry wrapper. Use
-`vm.assume` to discard out-of-domain inputs.
+Echidna reports a failing inherited `forge-std` `assertEq` as `failed!` even though it does
+not emit `Panic(0x01)`. Check the project's assertion library with the negative control below.
+An unexpected revert in a named Foundry test can also fail the wrapper. If `vm.assume`
+discards every input, the result is `could not evaluate`.
 
 ### Pattern B — write a standalone property
 
-A plain contract has no `IS_TEST()`. Echidna 2.4.0 skips its `setUp()`, which can leave the
-target at address zero. Deploy and initialize dependencies in the constructor, as in
+A plain contract has no `IS_TEST()`. Echidna warns and skips its `setUp()`, which can leave
+the target at address zero. Deploy and initialize dependencies in the constructor, as in
 [ProveMath.sol](../templates/symbolic/ProveMath.sol).
 
 ```solidity
@@ -78,11 +79,12 @@ These check the ordering of two quotes, the result of a round trip, and the diff
 between two rounding directions in the chosen state. Splitting orders or changing the state
 between deposits is outside these claims.
 
-**Reverts matter.** In a plain 2.4.0 harness, reverted paths can be excluded from a `verified`
-result. An unguarded subtraction when `up < down` panics with `0x11` before the assertion
-executes. Short-circuiting on `up >= down` makes that case fail the assertion (`0x01`).
-Investigate unexpected arithmetic panics and reverts in verification code. Check separately
-that calls return across the domain you intend to cover.
+**Reverts matter.** A plain harness can use `require` to restrict the domain. If no input
+completes successfully and no failure is found, Echidna reports `could not evaluate`.
+Checked overflow or underflow (`0x11`) and division or modulo by zero (`0x12`) produce
+`failed!` even when they occur before an assertion. Guarding the subtraction makes
+`up < down` fail the intended assertion (`0x01`). Investigate a panic in verification code
+as a possible harness error. Check separately that calls return across the intended domain.
 
 ### Modelling balances
 
@@ -123,6 +125,29 @@ echidna . --contract ProveMath \
         --config {SUITE_DIR}/symbolic/echidna-verify.yaml --format text
 ```
 
+### Build check for an unidentified binary
+
+The original 2.4.0 release and the #1681 build both print `Echidna 2.4.0`. If the build's
+revision is known to include the fixes, skip this check. Otherwise, after opt-in, temporarily
+use the following `ProveMath.sol` with only `prove_bounded`, `prove_overflow` and `prove_empty`
+in `symExecTargets`. Build and run the same command above.
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+contract ProveMath {
+    function prove_bounded(uint8 x) public pure { require(x < 255); assert(x + 1 > x); }
+    function prove_overflow(uint8 x) public pure { assert(x + 1 > x); }
+    function prove_empty(uint256 n) public pure { require(n < 1 && n > 3); assert(n < 8); }
+}
+```
+
+Expect exit 1. The bounded check must verify for one transaction, the overflow must
+fail at `255`, and the empty domain must produce `could not evaluate` because no call
+completed. A build that verifies all three lacks the required behaviour. Restore the
+original template and target list. Record the build check with the tool version and keep
+the three diagnostic methods out of the property report.
+
 ### Required negative control (canary)
 
 1. Save the clean harness. In a disposable copy at the same path, keep each method's name,
@@ -147,13 +172,13 @@ A nonzero code can indicate a counterexample, an evaluation error or a build fai
 
 | Method result | Interpretation |
 |---|---|
-| `verified ✅` or `verified up to 1 transaction ✅` | With a confirmed control, the assertion holds within the stated domain on paths reaching it. Preserve any printed transaction bound. |
+| `verified up to 1 transaction ✅` | With a confirmed control, the assertion holds within the stated domain on paths reaching it. Preserve the transaction bound. |
 | `passed! 🎉` | No counterexample found, but the proof did not complete. Record solver or exploration warnings and keep fuzzing. |
 | `failed!💥` | Check the concrete replay and the failing operation against the assumptions. A harness error needs a harness fix. |
-| `could not evaluate ☣` | Check deployment and setup. No proof. |
+| `could not evaluate ☣` | Check the diagnostic, deployment, setup and assumptions. An empty input domain gives no proof. |
 | Missing, skipped or `passing` | No proof. Check the target name, signature and config. |
 
-Echidna 2.4.0 can print a concrete coverage warning that an assertion “was never reached”
+Echidna can print a concrete coverage warning that an assertion “was never reached”
 even after a symbolic check. Inspect the control's trace for that method before accepting
 the result. Leave it inconclusive if you cannot confirm the assertion was reached.
 
@@ -164,10 +189,10 @@ so it can be restored. Rebuild without the harness before Step 11.
 
 ## 5. Arithmetic and input bounds
 
-Echidna 2.4.0 uses hevm's [arithmetic abstraction](https://github.com/argotorg/hevm/pull/1075)
+This build uses hevm's [arithmetic abstraction](https://github.com/argotorg/hevm/pull/1075)
 for symbolic arithmetic. The solver can use facts about products and quotients to reason about
 expressions such as `a * b / c`. Some queries still time out. There is no configuration switch
-for this abstraction in 2.4.0.
+for this abstraction in the tested build.
 
 Keep the `uint128` bound explicit on each symbolic amount. Two `uint128` factors multiply
 without overflowing `uint256`. This does not bound derived sums, rate multipliers or balances.

@@ -11,7 +11,7 @@ import {Target} from "../../../src/Target.sol";
 contract ProveMath {
     Target target;
 
-    // Echidna 2.4.0 only calls setUp() on contracts exposing IS_TEST().
+    // Echidna only calls setUp() on contracts exposing IS_TEST().
     // Record the actual initial state (rates, balances, supply) with each proof.
     constructor() {
         target = new Target();
@@ -27,8 +27,8 @@ contract ProveMath {
     //       }
     //   }
 
-    // Pattern B. In this plain harness, Echidna 2.4.0 can exclude paths that
-    // revert before assert. Check that the calls return for the intended domain.
+    // Pattern B. Bound the inputs with require. Checked arithmetic panics are
+    // failures even before assert. An empty domain yields "could not evaluate".
 
     /// At the initial rate, a larger input yields at least as many shares.
     function prove_example_monotonic(uint256 a, uint256 b) public view {

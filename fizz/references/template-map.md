@@ -70,7 +70,7 @@ See [symbolic-verification.md](./symbolic-verification.md).
 
 | File | Copied to | Role |
 |---|---|---|
-| `symbolic/echidna-verify.yaml` | `{SUITE_DIR}/symbolic/` | Verification config for Echidna >= 2.4 with Foundry and bitwuzla. |
+| `symbolic/echidna-verify.yaml` | `{SUITE_DIR}/symbolic/` | Verification config for an Echidna build with crytic/echidna#1681, Foundry and bitwuzla. |
 | `symbolic/ProveMath.sol` | `{SUITE_DIR}/symbolic/` | Adapt the import, initialization and `prove_*` methods to the project. |
 
 ## Output Structure

@@ -50,8 +50,8 @@ Write `{PROJECT_ROOT}/{META_DIR}/report.md` with these exact sections in this ex
 - **Properties**: {count} ({global} global, {specific} function-specific)
 
 [Only when the status is `missing-tools` (an explicit `--verify` request), add one
-line here saying “Symbolic verification skipped because it requires Echidna >= 2.4 and
-bitwuzla.” Omit this note for all other statuses.]
+line here saying “Symbolic verification skipped because it requires an Echidna build with
+crytic/echidna#1681 and bitwuzla.” Omit this note for all other statuses.]
 
 ## Coverage Results
 | Contract | Target | Achieved | Status |
@@ -117,16 +117,16 @@ If `PROPERTIES.md` exists, cross-reference implementation status: `[x]` implemen
 | Property / Spec ID | Result and reason | Time | Assumptions |
 |--------------------|-------------------|------|-------------|
 
-Use the recorded results. Identify the build and Foundry profile. Give each property's
+Use the recorded results. Identify the Echidna build or behavior check and Foundry profile. Give each property's
 input bounds, models and concrete post-constructor or post-`setUp()` state (relevant balances,
 supply, rates). Shared assumptions can be stated once above the table.
 
-- Only `verified` with a confirmed negative control counts as proven. State the single-call
-  scope and any excluded reverting paths. Avoid claims about the entire protocol.
+- Keep the exact verification bound (e.g. `verified up to 1 transaction`). Require a
+  confirmed negative control. State any excluded paths and avoid protocol-wide claims.
 - For `passed`, say “no counterexample found, but the proof did not complete” and give the
   recorded reason. Missing, skipped and unevaluated targets are inconclusive.
-- For `failed!`, distinguish a confirmed violation from a harness issue using the replay
-  and stated assumptions. Exclude all deliberate control failures.
+- For `failed!`, keep arithmetic panics visible. Use the replay to distinguish a harness
+  error from a property violation. Exclude build checks and deliberate control failures.
 
 ## Open TODOs
 Scan the generated suite files under `{PROJECT_ROOT}/{SUITE_DIR}/` (Base.sol, Snapshots.sol, Properties.sol, all handler files) for `TODO` comments and list them with file:line references.

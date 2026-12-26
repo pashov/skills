@@ -109,15 +109,20 @@ Run sequentially:
    Echidna install guide: `https://secure-contracts.com/program-analysis/echidna/introduction/installation.html`
 10. If `medusa --version` fails, stop here. Medusa is required before proceeding with the rest of the workflow.
 11. If `echidna --version` fails but Foundry and Medusa are installed, you may continue, but keep the installation recommendation in the user-facing summary because Echidna is still expected for the full workflow.
-12. Resolve `{SYMEXEC_AVAILABLE}` — whether the optional Step 10.5 (symbolic verification) can run at all. Both checks must pass:
+12. Check prerequisites for optional Step 10.5. It targets Echidna builds with the
+    [verification fixes in #1681](https://github.com/crytic/echidna/pull/1681) and bitwuzla.
+    First screen for the minimum version and solver.
 
     ```bash
     echidna --version 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -1 \
-      | awk -F. '{ if ($1 > 2 || ($1 == 2 && $2 >= 4)) print "echidna-symexec: available"; else print "echidna-symexec: too old (need >= 2.4)" }'
+      | awk -F. '{ if ($1 > 2 || ($1 == 2 && $2 >= 4)) print "echidna-symexec: version OK"; else print "echidna-symexec: too old (need >= 2.4)" }'
     bitwuzla --version >/dev/null 2>&1 && echo "bitwuzla: present" || echo "bitwuzla: missing"
     ```
 
-    Set `{SYMEXEC_AVAILABLE} = true` only when Echidna is >= 2.4 **and** bitwuzla is present. Otherwise `false`.
+    Set `{SYMEXEC_AVAILABLE} = false` if either check fails or the build is known to lack
+    the fixes. Otherwise set it to `true`. Both the original 2.4.0 release and the PR build
+    print `Echidna 2.4.0`. If the build is unknown, defer the behavior check to Step 10.5a
+    so users who skip verification incur no compilation cost.
 13. Do **not** print anything about symbolic verification here, and do not treat either check as a blocker — Step 10.5 is optional and the fuzzing workflow does not need it. Just carry `{SYMEXEC_AVAILABLE}` forward.
 
 ## Step 2: Compile And Extract
@@ -570,10 +575,14 @@ and the stateful campaign unchanged.
    `echidna-verify.yaml` from `{SKILL_PATH}/templates/symbolic/` in a new
    `{PROJECT_ROOT}/{SUITE_DIR}/symbolic/`. If that path is occupied, use a fresh sibling
    directory throughout this step. Leave existing files untouched.
-2. Select at most 10 properties. Prefer wrapping an existing stateless `testFuzz_*` with
+2. If the binary's revision is unknown, run the reference's build check once before adapting
+   the harness. Continue only on the expected results, including the deliberate failures.
+   For an incompatible binary, apply the missing-tools rule and clean up. For a build or
+   solver error, keep the diagnostic and go straight to cleanup.
+3. Select at most 10 properties. Prefer wrapping an existing stateless `testFuzz_*` with
    `vm.assume` bounds (Pattern A). Otherwise deploy the target in the constructor and use
    native assertions (Pattern B). Adapt the imports, initialization and `uint128` bounds.
-3. List only the selected `prove_*` names in `symExecTargets`. Run `{FUZZ_BUILD_CMD}`.
+4. List only the selected `prove_*` names in `symExecTargets`. Run `{FUZZ_BUILD_CMD}`.
    On a build error, keep the diagnostic and go straight to cleanup.
 
 ### Step 10.5b: Check reachability and run
@@ -601,25 +610,27 @@ echidna . --contract ProveMath --config {SUITE_DIR}/symbolic/echidna-verify.yaml
 
 **On every exit**, including compilation failure, a failed control or cancellation, remove
 only the files created by this step and the staging directory if empty. An inherited test
-can run twice under `forge test` even with a `.sol` filename. Save the clean harness as
-`{META_DIR}/symbolic/ProveMath.sol.txt` with its config and logs for reproduction before
-removing it. Keep diagnostics from failures separate from clean runs. Re-run
+can run twice under `forge test` even with a `.sol` filename. If a clean harness exists,
+save it as `{META_DIR}/symbolic/ProveMath.sol.txt` with its config and logs before removal.
+Keep build checks and diagnostics separate from clean runs. Re-run
 `{FUZZ_BUILD_CMD}` before Step 11.
 
-If the clean run produced no results, explain the blocker to the user and leave the
-status at `skipped`. Otherwise write the clean run's results to a fresh
+On an incompatible build, preserve the missing-tools decision from Step 10.5a and proceed
+to Step 11. For other blockers that prevent results, explain the problem and leave the
+status at `skipped`. Only when the clean run produced results, write them to a fresh
 `{PROJECT_ROOT}/{META_DIR}/verification-results.md` and set `{VERIFICATION_STATUS} = ran`.
-Record the build and profile, Spec ID where available, result per property, elapsed time,
-warnings, control outcome, input bounds, models and concrete state after construction or
-`setUp()` (including relevant balances, supply and rates).
+Record the Echidna revision or build check, Foundry profile, Spec ID where available,
+result per property, elapsed time, warnings, control outcome, input bounds, models and
+concrete state after construction or `setUp()` (including relevant balances, supply and rates).
 
-- Accept only an explicit `verified` result with a successful negative control. In a plain
-  harness on 2.4.0, reverting paths can be excluded. A proof does not establish that every
-  input returns successfully.
+- Preserve the printed bound (`verified up to 1 transaction`) and require a successful
+  negative control. `could not evaluate` because no call completed means the harness
+  or input domain needs attention. A proof does not establish that every input returns.
 - `passed` means no counterexample found, but the proof did not complete. Include the reason.
   Missing, skipped or unevaluated methods give no proof.
-- For `failed!`, check the replay against the intended assertion, bounds and model. Investigate
-  unexpected panics and reverts in the verification code before drawing conclusions.
+- For `failed!`, inspect the replay. A checked arithmetic panic (`0x11` or `0x12`) in
+  verification code is a failure even if execution never reached the assertion.
+  Investigate the harness, bounds and model before attributing it to the target.
 
 ## Step 11: Validate And Report
 
