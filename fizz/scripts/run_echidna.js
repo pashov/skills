@@ -9,14 +9,16 @@
  * by the user.
  *
  * Usage:
- *   node run_echidna.js <PROJECT_ROOT> [--meta-dir <path>] [--config <path>] [--contract <name>] [--log-file <path>] [--timeout <seconds>] [--server <port>] [--logs]
+ *   node run_echidna.js <PROJECT_ROOT> [--meta-dir <path>] [--config <path>] [--contract <name>] [--log-file <path>] [--append-log] [--timeout <seconds>] [--test-limit <calls>] [--server <port>] [--logs]
  *
  * Defaults:
  *   --meta-dir   fizz_data
  *   --config     <PROJECT_ROOT>/echidna.yaml
  *   --contract   FuzzTester
  *   --log-file   <PROJECT_ROOT>/<meta-dir>/corpus_echidna/echidna-run.log
+ *   --append-log off (use when restarting the same campaign)
  *   --timeout    600
+ *   --test-limit use the config, or 1000000000 with --server
  *   --server     off (Echidna >= 2.4: serve MCP at http://127.0.0.1:<port>/mcp for steering; see echidna_mcp.js)
  *   --logs       false (live log viewer runs and prints its URL, but the browser is not auto-opened)
  */
@@ -28,7 +30,7 @@ const { startLogViewer } = require('./lib/log-viewer');
 
 const args = process.argv.slice(2);
 if (args.length === 0 || args[0] === '--help') {
-    console.log('Usage: node run_echidna.js <PROJECT_ROOT> [--meta-dir <path>] [--config <path>] [--contract <name>] [--log-file <path>] [--timeout <seconds>] [--server <port>] [--logs]');
+    console.log('Usage: node run_echidna.js <PROJECT_ROOT> [--meta-dir <path>] [--config <path>] [--contract <name>] [--log-file <path>] [--append-log] [--timeout <seconds>] [--test-limit <calls>] [--server <port>] [--logs]');
     process.exit(0);
 }
 
@@ -37,7 +39,9 @@ let metaRelDir = 'fizz_data';
 let configPath = null;
 let contractName = 'FuzzTester';
 let logFilePath = null;
+let appendLog = false;
 let timeoutSeconds = 600;
+let testLimit = null;
 let openLogs = false;
 let serverPort = null;
 
@@ -50,9 +54,13 @@ for (let i = 1; i < args.length; i++) {
         contractName = args[++i];
     } else if (args[i] === '--log-file' && args[i + 1]) {
         logFilePath = args[++i];
+    } else if (args[i] === '--append-log') {
+        appendLog = true;
     } else if (args[i] === '--timeout' && args[i + 1]) {
         timeoutSeconds = Number(args[++i]);
-    } else if (args[i] === '--server' && args[i + 1]) {
+    } else if (args[i] === '--test-limit') {
+        testLimit = Number(args[++i]);
+    } else if (args[i] === '--server') {
         serverPort = Number(args[++i]);
     } else if (args[i] === '--logs') {
         openLogs = true;
@@ -77,6 +85,10 @@ if (serverPort !== null && (!Number.isInteger(serverPort) || serverPort < 1 || s
     console.error(`Invalid --server port: ${serverPort}`);
     process.exit(1);
 }
+if (testLimit !== null && (!Number.isSafeInteger(testLimit) || testLimit < 1)) {
+    console.error(`Invalid --test-limit value: ${testLimit}`);
+    process.exit(1);
+}
 if (timeoutSeconds !== null && (!Number.isFinite(timeoutSeconds) || timeoutSeconds < 1)) {
     console.error(`Invalid --timeout value: ${timeoutSeconds}`);
     process.exit(1);
@@ -84,9 +96,9 @@ if (timeoutSeconds !== null && (!Number.isFinite(timeoutSeconds) || timeoutSecon
 
 const logDir = path.dirname(logFilePath);
 fs.mkdirSync(logDir, { recursive: true });
-const logStream = fs.createWriteStream(logFilePath, { flags: 'w' });
-
 const TAG = '[echidna]';
+const logStream = fs.createWriteStream(logFilePath, { flags: appendLog ? 'a' : 'w' });
+if (appendLog) logStream.write(`\n${TAG} Restarting campaign\n`);
 
 // Start log viewer and initialize
 startLogViewer('Echidna', '#a855f7', { open: openLogs }).then(({ viewerState, appendViewerText, writeStdout, writeStderr, viewerURL }) => {
@@ -97,7 +109,7 @@ startLogViewer('Echidna', '#a855f7', { open: openLogs }).then(({ viewerState, ap
         writeStderr(`${TAG} Wrapper timeout enabled: ${timeoutSeconds}s\n`);
     }
     if (serverPort !== null) {
-        writeStderr(`${TAG} MCP server: http://127.0.0.1:${serverPort}/mcp (query it with echidna_mcp.js --port ${serverPort})\n`);
+        writeStderr(`${TAG} After startup, query MCP with node echidna_mcp.js status --port ${serverPort}\n`);
     }
     writeStderr('\n');
 
@@ -117,6 +129,8 @@ startLogViewer('Echidna', '#a855f7', { open: openLogs }).then(({ viewerState, ap
     let stdoutBuffer = '';
     let stderrBuffer = '';
     let timeoutHandle = null;
+    let terminateHandle = null;
+    let killHandle = null;
     let timedOut = false;
 
     function flushBuffer(buffer, chunk, writer) {
@@ -133,10 +147,15 @@ startLogViewer('Echidna', '#a855f7', { open: openLogs }).then(({ viewerState, ap
         return trailing;
     }
 
-    // --format text keeps the TUI from owning the terminal; the MCP server needs it.
+    // Keep the terminal free for the wrapper and its log viewer.
     const echidnaArgs = ['.', '--contract', contractName, '--config', configPath];
     if (serverPort !== null) {
         echidnaArgs.push('--server', String(serverPort), '--format', 'text');
+        // The template's 50,000 calls can finish before the first status poll.
+        testLimit ??= 1_000_000_000;
+    }
+    if (testLimit !== null) {
+        echidnaArgs.push('--test-limit', String(testLimit));
     }
     const child = spawn('echidna', echidnaArgs, {
         cwd: projectRoot,
@@ -149,6 +168,9 @@ startLogViewer('Echidna', '#a855f7', { open: openLogs }).then(({ viewerState, ap
             timedOut = true;
             writeStderr(`\n${TAG} Reached wrapper timeout after ${timeoutSeconds}s, stopping Echidna.\n`);
             child.kill('SIGINT');
+            // Allow time to save the corpus, but bound shutdown if Echidna hangs.
+            terminateHandle = setTimeout(() => child.kill('SIGTERM'), 5000);
+            killHandle = setTimeout(() => child.kill('SIGKILL'), 10000);
         }, timeoutSeconds * 1000);
     }
 
@@ -177,9 +199,9 @@ startLogViewer('Echidna', '#a855f7', { open: openLogs }).then(({ viewerState, ap
     process.on('SIGTERM', () => forwardSignal('SIGTERM'));
 
     child.on('close', (code, signal) => {
-        if (timeoutHandle) {
-            clearTimeout(timeoutHandle);
-        }
+        clearTimeout(timeoutHandle);
+        clearTimeout(terminateHandle);
+        clearTimeout(killHandle);
 
         if (stdoutBuffer.length > 0) {
             writeStdout(stdoutBuffer);
@@ -190,19 +212,11 @@ startLogViewer('Echidna', '#a855f7', { open: openLogs }).then(({ viewerState, ap
             logStream.write(stderrBuffer);
         }
 
-        logStream.end();
-
         viewerState.closed = true;
-
-        if (timedOut) {
-            process.exit(0);
-        }
-
-        if (signal) {
-            const signalNumbers = { SIGINT: 2, SIGTERM: 15, SIGKILL: 9 };
-            process.exit(128 + (signalNumbers[signal] || 1));
-        }
-
-        process.exit(code || 0);
+        const signalNumbers = { SIGINT: 2, SIGTERM: 15, SIGKILL: 9 };
+        // A graceful timeout must still propagate a failure reported by Echidna.
+        const signalExit = timedOut && signal === 'SIGINT' ? 0 : 128 + (signalNumbers[signal] || 1);
+        const exitCode = code ?? signalExit;
+        logStream.end(() => process.exit(exitCode));
     });
 });

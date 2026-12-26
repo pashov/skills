@@ -19,28 +19,30 @@ Scope, and hard limits of what this does:
 - **It biases the fuzzer; it does not replace it.** An injected sequence is a hint the fuzzer
   explores around. Violations are still found, shrunk, and reported by the campaign itself, and
   triaged exactly as in Step 10.
-- **It does not fix a broken harness.** A handler that reverts on every input needs a fix in the
-  handler (Step 8), not an injected sequence.
+- **Check the reason for reverts.** Missing state prerequisites can cause repeated reverts in
+  a correct handler. Only change a handler when you have confirmed a defect.
 
 ---
 
 ## 1. Starting a campaign with the server
 
-`run_echidna.js` passes the port through and adds `--format text` (the interactive UI would
-otherwise own the terminal):
+Step 10 launches this command once. With `--server`, the wrapper adds `--format text` and
+defaults to `--test-limit 1000000000` so the template's 50,000 calls do not end the run
+before the first poll. Pass `--test-limit <calls>` to choose another limit.
 
 ```bash
 node {SKILL_PATH}/scripts/run_echidna.js {PROJECT_ROOT} --meta-dir {META_DIR} --timeout 1800 --server 8080
 ```
 
-Run it as a tracked background job, as Step 10 already does. The log shows
+Watch the tracked job's output for this line.
 
 ```
 [Server] MCP server listening on http://127.0.0.1:8080/mcp
 ```
 
-once the campaign has compiled and deployed. Wait for that line before calling any tool. If the
-port is taken, pick another; nothing else about the setup changes.
+Wait for this job to report readiness before connecting. If the port is taken, stop the tracked
+job if it is still running and wait for it to exit. Retry on a free port, use that port for
+the client too, and add `--append-log` to retain the previous attempt's output.
 
 The server listens on `127.0.0.1` only and rejects any request that carries an `Origin` header, so a
 web page cannot drive the campaign. Command-line clients send no `Origin` and are unaffected.
@@ -133,7 +135,8 @@ The default cadence is passive. Steer only when the numbers say the campaign is 
 4. **Diagnose the gate.** For the handler that reaches the missing code, call `sample`, wait one
    poll, and read its `calls`, `reverts` and `recent_reverts`. Then `sample --function off`.
    - **Reverts on (almost) every call**, with argument values that are obviously out of range: the
-     handler's clamping is wrong. Fix the handler, rebuild, and restart the campaign. Do not inject.
+     handler's clamping may be wrong. For a confirmed defect, follow Step 10's stop, rebuild
+     and restart instructions. Do not inject.
    - **Reverts because of state** (a stage flag, a missing approval, a cooldown): an ordering
      problem. Continue.
 5. **Test the hypothesis without side effects.** Write the ordering with concrete values and run it
