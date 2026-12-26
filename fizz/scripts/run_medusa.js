@@ -17,7 +17,7 @@
  *   --meta-dir            fizz_data
  *   --min-seconds         60
  *   --max-stagnant-lines  5
- *   --grace-seconds       5
+ *   --grace-seconds       60
  *   --timeout             300
  *   --coverage-mode       false (plateau detection disabled; coverage report path printed but never auto-opened)
  *   --logs                false (live log viewer + coverage report print their URLs, but the browser is not auto-opened)
@@ -29,6 +29,41 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { startLogViewer } = require('./lib/log-viewer');
 
+/**
+ * Read `src` from foundry.toml, defaulting to 'src'. A `src` in the profile Medusa
+ * builds with ([profile.<profile>]) wins; otherwise [profile.default] or the top level
+ * applies, as in Foundry, where every profile inherits from default.
+ * A Hardhat project keeps its sources in contracts/ (ensure_foundry.sh writes
+ * src = "contracts"), so the coverage summary cannot assume a src/ prefix.
+ */
+function readFoundrySrc(projectRoot, profile) {
+    const foundryToml = path.join(projectRoot, 'foundry.toml');
+    let base = null;
+    let active = null;
+    if (!fs.existsSync(foundryToml)) return 'src';
+
+    let section = '';
+    for (const rawLine of fs.readFileSync(foundryToml, 'utf-8').split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (!line || line.startsWith('#')) continue;
+
+        const sectionMatch = line.match(/^\[(.+)\]$/);
+        if (sectionMatch) {
+            section = sectionMatch[1].trim();
+            continue;
+        }
+
+        const srcMatch = line.match(/^src\s*=\s*["']([^"']+)["']/);
+        if (!srcMatch) continue;
+        if (section === '' || section === 'profile.default') {
+            base = srcMatch[1];
+        } else if (profile && section === `profile.${profile}`) {
+            active = srcMatch[1];
+        }
+    }
+    return active || base || 'src';
+}
+
 const args = process.argv.slice(2);
 if (args.length === 0 || args[0] === '--help') {
     console.log('Usage: node run_medusa.js <PROJECT_ROOT> [--meta-dir <dir>] [--min-seconds <n>] [--max-stagnant-lines <n>] [--grace-seconds <n>] [--timeout <n>] [--log-file <path>] [--coverage-mode] [--logs]');
@@ -39,7 +74,14 @@ const projectRoot = path.resolve(args[0]);
 let metaRelDir = 'fizz_data';
 let minSeconds = 60;
 let maxStagnantLines = 5;
-let graceSeconds = 5;
+// Medusa's graceful shutdown is dominated by AnalyzeSourceCoverage, which walks every
+// contract in the whole compilation (not just the fuzzed ones) and is therefore driven by
+// codebase size, not corpus size. Measured SIGINT -> exit on real projects: prb-math
+// (107 sources) 1.8s, Balancer reclamm (220 sources, 134 contracts) 29.9s. The old 5s
+// default killed medusa mid-analysis on anything of normal audit size, which loses the
+// coverage report entirely; a kill during the report write instead truncates it, because
+// WriteHTMLReport/WriteLCOVReport write straight to the final path with no temp+rename.
+let graceSeconds = 60;
 let timeoutSeconds = 300;
 let logFilePath = null;
 let coverageMode = false;
@@ -105,6 +147,9 @@ startLogViewer('Medusa', '#22c55e', { open: openLogs }).then(({ viewerState, app
         const data = fs.readFileSync(lcovPath, 'utf8');
         const parts = data.split('end_of_record');
         const results = [];
+        // Normalise './contracts', 'contracts/' and absolute paths to one project-relative dir.
+        const srcRel = path.relative(rootDir, path.resolve(rootDir, readFoundrySrc(rootDir, childEnv.FOUNDRY_PROFILE)));
+        const srcLabel = (srcRel || '.').split(path.sep).join('/');
 
         for (const part of parts) {
             const lines = part.trim().split('\n');
@@ -113,7 +158,7 @@ startLogViewer('Medusa', '#22c55e', { open: openLogs }).then(({ viewerState, app
 
             const fname = sfLine.slice(3).trim();
             const rel = path.relative(rootDir, fname);
-            if (!rel.startsWith('src' + path.sep) || rel.includes('node_modules')) continue;
+            if ((srcRel && !rel.startsWith(srcRel + path.sep)) || rel.includes('node_modules')) continue;
 
             const daLines = lines.filter(l => l.startsWith('DA:'));
             if (daLines.length === 0) continue;
@@ -140,7 +185,7 @@ startLogViewer('Medusa', '#22c55e', { open: openLogs }).then(({ viewerState, app
             }
         }
 
-        writeStderr(`\n${TAG} Coverage summary (src/ contracts):\n`);
+        writeStderr(`\n${TAG} Coverage summary (${srcLabel}/ contracts):\n`);
         for (const { name, pct, lh, lf } of results) {
             const flag = pct < target ? ' !' : '  ';
             writeStderr(`${TAG}${flag} ${String(pct).padStart(3)}%  ${name.padEnd(maxName)}  (${lh}/${lf} lines)\n`);
@@ -166,17 +211,36 @@ startLogViewer('Medusa', '#22c55e', { open: openLogs }).then(({ viewerState, app
     let stderrBuffer = '';
     let childExited = false;
 
-    function parseStatusLine(line) {
+    // Medusa colourises its status lines unless `logging.noColor` is set, which puts an
+    // escape sequence between every label and its value. Strip them before matching, but
+    // only for parsing - the mirrored output keeps its colour.
+    const ANSI_PATTERN = /\x1b\[[0-9;]*[A-Za-z]/g;
+
+    // Medusa's formatDuration prints `42s` under a minute, `6m32s` under an hour and
+    // `1h06m32s` beyond that. Matching only the `%ds` form meant elapsed stopped parsing
+    // at 60s, which is also the default --min-seconds, so the plateau check could never
+    // reach its own threshold.
+    function parseElapsedSeconds(line) {
+        const match = line.match(/elapsed:\s*(?:(\d+)h)?(?:(\d+)m)?(\d+)s/i);
+        if (!match) return null;
+
+        const [, hours, minutes, seconds] = match;
+        return Number(hours || 0) * 3600 + Number(minutes || 0) * 60 + Number(seconds);
+    }
+
+    function parseStatusLine(rawLine) {
         if (!coverageMode) return;
 
-        const elapsedMatch = line.match(/elapsed:\s*([\d,]+)s/i);
-        const branchesMatch = line.match(/branches hit:\s*([\d,]+)/i);
+        const line = rawLine.replace(ANSI_PATTERN, '');
 
-        if (!elapsedMatch || !branchesMatch) return;
+        const elapsedSeconds = parseElapsedSeconds(line);
+        // `branches hit:` on medusa <= 1.4.1, renamed to `branches:` in 1.5.0.
+        const branchesMatch = line.match(/branches(?:\s+hit)?:\s*([\d,]+)/i);
+
+        if (elapsedSeconds === null || !branchesMatch) return;
 
         sawBranchesMetric = true;
 
-        const elapsedSeconds = Number(elapsedMatch[1].replace(/,/g, ''));
         const branchesHit = Number(branchesMatch[1].replace(/,/g, ''));
         if (!Number.isFinite(elapsedSeconds) || !Number.isFinite(branchesHit)) return;
 
@@ -291,7 +355,7 @@ startLogViewer('Medusa', '#22c55e', { open: openLogs }).then(({ viewerState, app
         }
 
         if (coverageMode && !sawBranchesMetric) {
-            writeStderr(`${TAG} No \`branches hit\` progress lines were observed; Medusa was not auto-stopped by plateau detection.\n`);
+            writeStderr(`${TAG} No branch-coverage progress lines were observed; Medusa was not auto-stopped by plateau detection.\n`);
         }
 
         const lcovPath = path.join(projectRoot, metaRelDir, 'corpus_medusa', 'coverage', 'lcov.info');
@@ -316,7 +380,16 @@ startLogViewer('Medusa', '#22c55e', { open: openLogs }).then(({ viewerState, app
         viewerState.closed = true;
 
         if (stopRequestedByPlateau) {
-            process.exit(0);
+            // If Medusa did not exit within the grace period we SIGKILLed it: no exit
+            // code is returned and the coverage report was never written, so surface
+            // 137 (128 + SIGKILL) like the signal path below rather than a misleading 0.
+            // Only the grace timer sends SIGKILL here; user signals set stopRequestedByUser.
+            if (signal === 'SIGKILL') {
+                process.exit(137);
+            }
+            // Medusa exits 0 after a SIGINT when every test passed and 7 when one failed,
+            // so pass its code through rather than reporting the early stop as success.
+            process.exit(code || 0);
         }
 
         if (signal) {
