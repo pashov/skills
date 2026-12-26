@@ -12,6 +12,9 @@ You are writing the final fuzzing suite report. Validation (`forge build` and `F
 
 ## Your Inputs
 
+The parent supplies this run's verification status as `{VERIFICATION_STATUS}`. Treat an
+absent or unknown status as `skipped`.
+
 Read these files (skip gracefully if any are missing and write `N/A` in the corresponding report cell):
 
 - `{PROJECT_ROOT}/{META_DIR}/protocol-understanding.md` — protocol context (for the Suite Overview name and contracts list)
@@ -26,9 +29,11 @@ Read these files (skip gracefully if any are missing and write `N/A` in the corr
 - `{PROJECT_ROOT}/{SUITE_DIR}/Base.sol` — for setup context (actors, ghosts)
 - `{PROJECT_ROOT}/{SUITE_DIR}/handlers/` — list handler files with Glob, read each briefly for handler count
 - `{PROJECT_ROOT}/{SUITE_DIR}/FoundryTester.sol` — for violation repro test results (look for `test_repro_*` functions and whether they passed validation)
-- `{PROJECT_ROOT}/{META_DIR}/verification-results.md` — symbolic verification results, **only if Step 10.5 ran**. This file is usually absent; that is the normal case, and its absence means you omit the Symbolic Verification section entirely (do not write `N/A`, do not mention the step).
+- Read `{PROJECT_ROOT}/{META_DIR}/verification-results.md` **only** when the status is
+  `ran` and the current run's file exists. Otherwise omit the entire
+  Symbolic Verification section. Never substitute an older file, archived logs or `N/A`.
 
-If the paths above are wrong for this project (e.g. a different fuzzer was used, or files live under a different meta dir), adapt — prefer reading whatever exists over erroring out.
+For other campaign inputs, adapt the paths if a different fuzzer or metadata directory was used.
 
 ## Report Structure
 
@@ -43,6 +48,10 @@ Write `{PROJECT_ROOT}/{META_DIR}/report.md` with these exact sections in this ex
 - **Contracts targeted**: {comma-separated list of in-scope contracts}
 - **Total handlers**: {count} ({primary} primary, {secondary} secondary/dispatcher)
 - **Properties**: {count} ({global} global, {specific} function-specific)
+
+[Only when the status is `missing-tools` (an explicit `--verify` request), add one
+line here saying “Symbolic verification skipped because it requires Echidna >= 2.4 and
+bitwuzla.” Omit this note for all other statuses.]
 
 ## Coverage Results
 | Contract | Target | Achieved | Status |
@@ -103,19 +112,21 @@ Enumerate every property that appears in `Properties.sol` (both `property_*` glo
 If `PROPERTIES.md` exists, cross-reference implementation status: `[x]` implemented, `[-]` skipped/manual, `[ ]` pending.
 
 ## Symbolic Verification
-[OMIT THIS ENTIRE SECTION unless `{PROJECT_ROOT}/{META_DIR}/verification-results.md` exists — Step 10.5 is optional and skipped by default.]
+[Include only when the status is `ran` and this run's `verification-results.md` exists.]
 
-| Property | Result | Time | Assumptions |
-|----------|--------|------|-------------|
-| prove_shares_monotonic | ✅ verified | 0.4s | inputs ≤ uint128 |
-| prove_previewSwapExactOut | 👍 passed (SMT unknown) | 600s | inputs ≤ uint128 |
+| Property / Spec ID | Result and reason | Time | Assumptions |
+|--------------------|-------------------|------|-------------|
 
-Copy results verbatim from `verification-results.md`. Then, in two or three sentences, state what the proofs cover and what they do not. Four rules, all mandatory:
+Use the recorded results. Identify the build and Foundry profile. Give each property's
+input bounds, models and concrete post-constructor or post-`setUp()` state (relevant balances,
+supply, rates). Shared assumptions can be stated once above the table.
 
-- Only ✅ `verified` counts as proven. 👍 `passed` means "no counterexample found, but not proven" (an SMT query returned unknown, exploration was partial, or a feature was unsupported) — write it that way, never as a proof.
-- Report the domain with every result: the `uint128` input bound and any modelled contract in the proof harness.
-- A 💥 `failed` result was replayed concretely by Echidna. Report it as a finding only if the counterexample respects the harness assumptions; otherwise report it as a harness issue.
-- Never write that the protocol is "formally verified". The verified unit is one property, in one domain, against one build, and it expires when that code changes. Say explicitly that multi-transaction behaviour is covered only by the fuzz campaign.
+- Only `verified` with a confirmed negative control counts as proven. State the single-call
+  scope and any excluded reverting paths. Avoid claims about the entire protocol.
+- For `passed`, say “no counterexample found, but the proof did not complete” and give the
+  recorded reason. Missing, skipped and unevaluated targets are inconclusive.
+- For `failed!`, distinguish a confirmed violation from a harness issue using the replay
+  and stated assumptions. Exclude all deliberate control failures.
 
 ## Open TODOs
 Scan the generated suite files under `{PROJECT_ROOT}/{SUITE_DIR}/` (Base.sol, Snapshots.sol, Properties.sol, all handler files) for `TODO` comments and list them with file:line references.

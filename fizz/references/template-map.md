@@ -63,12 +63,15 @@ Base (is StringUtils, Clamp, Deployer, Math)
 
 ### Optional verification templates (NOT copied by the scaffold)
 
-`templates/symbolic/` is skipped by `generate_suite.js` and copied by hand only when the optional Step 10.5 runs. See [symbolic-verification.md](./symbolic-verification.md).
+`generate_suite.js` skips `templates/symbolic/`. Step 10.5 stages these files temporarily
+and removes them before Step 11, including on build failure. Keep the clean source as
+`{META_DIR}/symbolic/ProveMath.sol.txt` with the config and logs for reproduction.
+See [symbolic-verification.md](./symbolic-verification.md).
 
 | File | Copied to | Role |
 |---|---|---|
-| `symbolic/echidna-verify.yaml` | `test/fizz/symbolic/` | Echidna **verification-mode** config (`testMode: verification`, bitwuzla, `workers: 0`, `seqLen: 1`). Separate from the fuzzing `echidna.yaml`. Needs Echidna >= 2.4. |
-| `symbolic/ProveMath.t.sol` | `test/fizz/symbolic/` | Placeholder proof harness — `prove_*` properties over stateless math. Does not compile until the placeholders are replaced. |
+| `symbolic/echidna-verify.yaml` | `{SUITE_DIR}/symbolic/` | Verification config for Echidna >= 2.4 with Foundry and bitwuzla. |
+| `symbolic/ProveMath.sol` | `{SUITE_DIR}/symbolic/` | Adapt the import, initialization and `prove_*` methods to the project. |
 
 ## Output Structure
 
@@ -77,6 +80,8 @@ fizz_data/
 ├── contracts.json               # Extracted contract/function inventory
 ├── entry-point-selection.json   # Auto-accepted handler-generation scope
 ├── protocol-understanding.md    # Fallback understanding notes when needed
+├── verification-results.md      # Optional, current Step 10.5 run only
+├── symbolic/                    # Optional, clean harness (.sol.txt), config and logs
 ├── corpus_echidna/
 ├── corpus_medusa/
 ├── crytic-export/
@@ -102,9 +107,6 @@ test/fizz/
 │   └── TokenHandler.sol # Example: handlers for Token contract
 ├── harness/             # Optional — only created when properties need private/internal access
 │   └── VaultHarness.sol # Example: exposes internal state from Vault
-├── symbolic/            # Optional — only created by Step 10.5 (Echidna verification mode)
-│   ├── echidna-verify.yaml
-│   └── ProveMath.t.sol  # prove_* properties over stateless math
 └── utils/
     ├── Clamp.sol        # Clamping helpers (clampBetween, clampLt, etc.)
     ├── DecimalPrinter.sol

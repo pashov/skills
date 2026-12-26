@@ -148,7 +148,7 @@ These are the assertion helpers from `utils/PropertiesAsserts.sol`:
 
 All have both `uint256` and `int256` overloads. All emit descriptive failure events before `assert(false)`.
 
-## 6. Which properties could be proved instead of fuzzed
+## 6. Candidates for optional symbolic verification
 
 Ignore this section unless the optional Step 10.5 is running — it changes nothing about how you
 write properties here. It only records which of them are *candidates* for symbolic proof later.
@@ -158,9 +158,9 @@ with no ghost state, no actor state, and no unbounded loops. In practice that is
 round-trip, monotonicity, rounding-bound, and exact-identity properties over `convertTo*` /
 `preview*` / `toShares` / `toAssets`:
 
-- `convertToShares(convertToAssets(x)) <= x` — round-trip, no value creation
+- `convertToShares(convertToAssets(x)) <= x` — a round trip at the initial state cannot increase shares
 - `a <= b  =>  f(a) <= f(b)` — monotonicity
-- `f_roundUp(x) - f_roundDown(x) <= 1` — rounding bound
+- `up >= down && up - down <= 1` — check the order of the two rounded outputs before subtracting
 
 Everything that depends on ghosts, snapshots, actor balances, or a sequence of calls is
 fuzz-only — which is most of the suite, and is the point of the suite.

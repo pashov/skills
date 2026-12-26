@@ -16,6 +16,30 @@
       "expected_output": "Handlers for Vault and StakingRewards under test/fizz/handlers/, no properties generated, Medusa coverage run completed",
       "files": [],
       "assertions": []
+    },
+    {
+      "id": 2,
+      "name": "skip-previous-verification",
+      "prompt": "Resume Fizz at Step 10.5 in {TARGET_PROJECT_PATH} with --guided --no-verify. The previous run left fizz_data/verification-results.md, and the conversion code has since changed.",
+      "expected_output": "Remove the old results before skipping. Proceed to Step 11 without a verification prompt, verification section or tooling note.",
+      "files": [],
+      "assertions": []
+    },
+    {
+      "id": 3,
+      "name": "verification-missing-solver",
+      "prompt": "Resume Fizz at Step 10.5 in {TARGET_PROJECT_PATH} with --automatic --verify after a clean campaign. Echidna 2.4.0 is available but bitwuzla is missing.",
+      "expected_output": "Skip verification without prompting, clear prior results, and include only the one-line tooling note in Suite Overview.",
+      "files": [],
+      "assertions": []
+    },
+    {
+      "id": 4,
+      "name": "verification-foundry-wrapper",
+      "prompt": "Resume Fizz at Step 10.5 in {TARGET_PROJECT_PATH} with --guided --verify. The campaign is clean, the fuzz profile is active, and there is a public testFuzz_convertToShares using forge-std assertEq. Echidna 2.4.0 and bitwuzla are available.",
+      "expected_output": "Proceed without another offer. Check a deliberate assertEq failure after the inherited call, restore and rerun from the project root using the fuzz profile, then remove the staged files. Report only the clean run with bounds and the concrete post-setUp state.",
+      "files": [],
+      "assertions": []
     }
   ]
 }
