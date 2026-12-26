@@ -43,3 +43,4 @@ update skill to latest version
 - **Run guided on first use.** Reviewing entry points and properties once shows exactly what the suite covers — then switch to automatic.
 - **Keep it in sync.** After changing contracts, run `/fizz-sync` to update the suite instead of regenerating it.
 - **Write properties in English.** Drop plain-English invariants into `PROPERTIES.md` and `/fizz-convert` turns them into Solidity.
+- **Check stateless math with `--verify`.** After a clean campaign, Fizz can use `bitwuzla` and an Echidna build with the [#1681 verification fixes](https://github.com/crytic/echidna/pull/1681) to check conversions, previews or quotes. Proofs cover one call from a fixed starting state under explicit assumptions. See [symbolic verification](references/symbolic-verification.md) for the build check, costs and limits.

@@ -12,6 +12,9 @@ You are writing the final fuzzing suite report. Validation (`forge build` and `F
 
 ## Your Inputs
 
+The parent supplies this run's verification status as `{VERIFICATION_STATUS}`. Treat an
+absent or unknown status as `skipped`.
+
 Read these files (skip gracefully if any are missing and write `N/A` in the corresponding report cell):
 
 - `{PROJECT_ROOT}/{META_DIR}/protocol-understanding.md` — protocol context (for the Suite Overview name and contracts list)
@@ -26,8 +29,11 @@ Read these files (skip gracefully if any are missing and write `N/A` in the corr
 - `{PROJECT_ROOT}/{SUITE_DIR}/Base.sol` — for setup context (actors, ghosts)
 - `{PROJECT_ROOT}/{SUITE_DIR}/handlers/` — list handler files with Glob, read each briefly for handler count
 - `{PROJECT_ROOT}/{SUITE_DIR}/FoundryTester.sol` — for violation repro test results (look for `test_repro_*` functions and whether they passed validation)
+- Read `{PROJECT_ROOT}/{META_DIR}/verification-results.md` **only** when the status is
+  `ran` and the current run's file exists. Otherwise omit the entire
+  Symbolic Verification section. Never substitute an older file, archived logs or `N/A`.
 
-If the paths above are wrong for this project (e.g. a different fuzzer was used, or files live under a different meta dir), adapt — prefer reading whatever exists over erroring out.
+For other campaign inputs, adapt the paths if a different fuzzer or metadata directory was used.
 
 ## Report Structure
 
@@ -42,6 +48,10 @@ Write `{PROJECT_ROOT}/{META_DIR}/report.md` with these exact sections in this ex
 - **Contracts targeted**: {comma-separated list of in-scope contracts}
 - **Total handlers**: {count} ({primary} primary, {secondary} secondary/dispatcher)
 - **Properties**: {count} ({global} global, {specific} function-specific)
+
+[Only when the status is `missing-tools` (an explicit `--verify` request), add one
+line here saying “Symbolic verification skipped because it requires an Echidna build with
+crytic/echidna#1681 and bitwuzla.” Omit this note for all other statuses.]
 
 ## Coverage Results
 | Contract | Target | Achieved | Status |
@@ -100,6 +110,23 @@ Enumerate every property that appears in `Properties.sol` (both `property_*` glo
 - **LOW**: property is a stub that returns `true` without asserting anything, or the assertion is trivially satisfied.
 
 If `PROPERTIES.md` exists, cross-reference implementation status: `[x]` implemented, `[-]` skipped/manual, `[ ]` pending.
+
+## Symbolic Verification
+[Include only when the status is `ran` and this run's `verification-results.md` exists.]
+
+| Property / Spec ID | Result and reason | Time | Assumptions |
+|--------------------|-------------------|------|-------------|
+
+Use the recorded results. Identify the Echidna build or behavior check and Foundry profile. Give each property's
+input bounds, models and concrete post-constructor or post-`setUp()` state (relevant balances,
+supply, rates). Shared assumptions can be stated once above the table.
+
+- Keep the exact verification bound (e.g. `verified up to 1 transaction`). Require a
+  confirmed negative control. State any excluded paths and avoid protocol-wide claims.
+- For `passed`, say “no counterexample found, but the proof did not complete” and give the
+  recorded reason. Missing, skipped and unevaluated targets are inconclusive.
+- For `failed!`, keep arithmetic panics visible. Use the replay to distinguish a harness
+  error from a property violation. Exclude build checks and deliberate control failures.
 
 ## Open TODOs
 Scan the generated suite files under `{PROJECT_ROOT}/{SUITE_DIR}/` (Base.sol, Snapshots.sol, Properties.sol, all handler files) for `TODO` comments and list them with file:line references.

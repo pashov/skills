@@ -1,0 +1,40 @@
+# Echidna verification-mode config (symbolic execution / proofs).
+#
+# Requires the verification fixes in crytic/echidna#1681 and bitwuzla on PATH.
+# See the build check in symbolic-verification.md if the binary's revision is unknown.
+# Run from the project root with the same FOUNDRY_PROFILE as the suite build.
+# Prefix both the negative control and the real run with FOUNDRY_PROFILE=fuzz
+# only if the build uses that profile.
+#
+#   echidna . --contract ProveMath \
+#           --config test/fizz/symbolic/echidna-verify.yaml --format text
+#
+# Check each target's result line. Exit 0 also includes inconclusive "passed".
+# See fizz/references/symbolic-verification.md for the required negative control.
+
+testMode: verification
+cryticArgs: ["--foundry-compile-all"]  # include the harness under test/
+symExecSMTSolver: bitwuzla
+
+# Adjust exploration budgets only in response to the worker's warnings.
+#   "Branches too deep"                -> symExecMaxExplore
+#   "Max iterations reached"           -> symExecMaxIters
+#   "Result unknown by SMT solver"     -> symExecTimeout (30 -> 120 -> 300)
+symExecMaxExplore: 5000
+symExecMaxIters: 5000
+symExecTimeout: 30
+
+# Memory per solver in MB (enforced by hevm on Linux only). Keep
+# symExecSolverMemory x symExecNSolvers below the machine's free RAM.
+symExecSolverMemory: 16384
+
+testMaxGas: 1000000000       # high cap so gas-heavy paths are not cut as out-of-gas
+disableSlither: false        # keep slither on (constant extraction)
+format: "text"               # show what the symbolic worker is doing
+
+# List only the prove_* wrappers in this harness. An empty list can also select
+# inherited tests that lack the wrapper's bounds.
+symExecTargets:
+  - prove_example_monotonic
+  - prove_example_roundtrip
+  - prove_example_rounding_tight
