@@ -20,12 +20,13 @@ Read these files (skip gracefully if any are missing and write `N/A` in the corr
 - `{PROJECT_ROOT}/{META_DIR}/coverage-targets.md` — coverage targets and achieved percentages from Step 8
 - `{PROJECT_ROOT}/{META_DIR}/property-plan.md` — synthesized property plan from Step 9c
 - `{PROJECT_ROOT}/PROPERTIES.md` — English property spec with `[x]` / `[-]` implementation status
-- `{PROJECT_ROOT}/{META_DIR}/corpus_medusa/medusa-run.log` — campaign log (read the last 200 lines if the file is large)
-- `{PROJECT_ROOT}/{META_DIR}/corpus_medusa/test_results/` — per-test violation JSON files (list and summarize)
+- For Medusa, read `{PROJECT_ROOT}/{META_DIR}/corpus_medusa/medusa-run.log` (last 200 lines if large) and summarize the JSON files in `{PROJECT_ROOT}/{META_DIR}/corpus_medusa/test_results/`.
+- For Echidna, read `{PROJECT_ROOT}/{META_DIR}/corpus_echidna/echidna-run.log`, including output before any restart. Use only logs from this Step 10 run.
 - `{PROJECT_ROOT}/{SUITE_DIR}/Properties.sol` — to enumerate implemented properties by function name
 - `{PROJECT_ROOT}/{SUITE_DIR}/Base.sol` — for setup context (actors, ghosts)
 - `{PROJECT_ROOT}/{SUITE_DIR}/handlers/` — list handler files with Glob, read each briefly for handler count
 - `{PROJECT_ROOT}/{SUITE_DIR}/FoundryTester.sol` — for violation repro test results (look for `test_repro_*` functions and whether they passed validation)
+- Read `{PROJECT_ROOT}/{META_DIR}/steering-log.md` only if this run recorded MCP steering rounds.
 
 If the paths above are wrong for this project (e.g. a different fuzzer was used, or files live under a different meta dir), adapt — prefer reading whatever exists over erroring out.
 
@@ -82,6 +83,15 @@ For each distinct violation root cause (NOT each reproduction), write a sub-sect
 - A violated **EXPLORATORY** property is an inferred assumption that did not hold → default to `needs human review`; only call it `protocol bug` when the root cause clearly shows real value loss / broken safety, and only `test harness false positive` when the inferred property was simply too strong (say so explicitly).
 
 If multiple stored failures share the same root cause, group them under one sub-section and note the count.
+
+### Campaign Steering
+[Omit this section unless `steering-log.md` contains rounds from this run.]
+
+| Round | Plateau (coverage, s since last) | Unreached code | Action | Coverage after |
+|-------|----------------------------------|----------------|--------|----------------|
+| {round} | {coverage}, {seconds} s | {unreached code} | {action taken} | {coverage after} |
+
+Copy the recorded rounds from `steering-log.md`. Report observed changes without assuming steering caused them. Include only violations the campaign itself reported in Violation Details.
 
 ## Properties Implemented
 | # | Property | Type | Guarantee | Confidence |
