@@ -259,7 +259,9 @@ For a visual overview of the protocol's architecture, see the [architecture diag
 
 ## 6. Developer & Git History
 
-> Repo shape: [normal_dev / squashed_import] — [one sentence: e.g., "All source arrived in 1 commit (9fb17ba); no development history visible" or "Normal development history with N source-touching commits over N months"]
+> Repo shape: [normal_dev / squashed_import / shallow_truncated] — [one sentence: e.g., "All source arrived in 1 commit (9fb17ba); no development history visible", "Normal development history with N source-touching commits over N months", or "Shallow clone; history is truncated so the shape is unknown"]
+
+> History warning: [copy `meta.history_warning` from the git analysis JSON verbatim, then one sentence naming which sections below are thin because of it. Omit this line entirely when `history_warning` is null.]
 
 ### Contributors
 
