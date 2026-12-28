@@ -142,6 +142,11 @@ Stale properties:    N
 Modified handlers:   N  (user-edited since last snapshot)
 ```
 
+When source hashes changed and `{META_DIR}/verification-results.md` exists, tell the user
+that the results cover the previous build and to re-run `fizz --verify` for fresh results.
+With `--apply`, remove the stale results file. Preserve the archived harness and logs.
+Do not run verification during sync.
+
 If fizz-sync was invoked WITHOUT `--apply`, stop here and tell the user:
 
 > Dry-run complete. Re-run with `--apply` to regenerate handlers and quarantine stale properties, or handle items manually using the report at `{META_DIR}/sync-report.json`.

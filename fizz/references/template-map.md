@@ -61,6 +61,18 @@ Base (is StringUtils, Clamp, Deployer, Math)
 | `echidna.yaml` | Echidna fuzzer configuration. Points to `FuzzTester` as test target. |
 | `medusa.json` | Medusa fuzzer configuration. Points to `FuzzTester` as test target. |
 
+### Optional verification templates (NOT copied by the scaffold)
+
+`generate_suite.js` skips `templates/symbolic/`. Step 10.5 stages these files temporarily
+and removes them before Step 11, including on build failure. Keep the clean source as
+`{META_DIR}/symbolic/ProveMath.sol.txt` with the config and logs for reproduction.
+See [symbolic-verification.md](./symbolic-verification.md).
+
+| File | Copied to | Role |
+|---|---|---|
+| `symbolic/echidna-verify.yaml` | `{SUITE_DIR}/symbolic/` | Verification config for an Echidna build with crytic/echidna#1681, Foundry and bitwuzla. |
+| `symbolic/ProveMath.sol` | `{SUITE_DIR}/symbolic/` | Adapt the import, initialization and `prove_*` methods to the project. |
+
 ## Output Structure
 
 ```
@@ -68,6 +80,8 @@ fizz_data/
 ├── contracts.json               # Extracted contract/function inventory
 ├── entry-point-selection.json   # Auto-accepted handler-generation scope
 ├── protocol-understanding.md    # Fallback understanding notes when needed
+├── verification-results.md      # Optional, current Step 10.5 run only
+├── symbolic/                    # Optional, clean harness (.sol.txt), config and logs
 ├── corpus_echidna/
 ├── corpus_medusa/
 ├── crytic-export/

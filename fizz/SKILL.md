@@ -12,8 +12,8 @@ Use `Echidna` and `Medusa` for invariant campaigns. Use `Foundry` for compilatio
 ## Workflow Rules
 
 - Follow the steps in order. Do not skip forward if a required artifact for the current step does not exist yet.
-- If a step fails, stop there and report the blocker.
-- If tooling is missing, say exactly what was attempted and what is missing.
+- If a required step fails, stop there and report the blocker. For optional Step 10.5, clean up and continue to Step 11.
+- If required tooling is missing, say exactly what was attempted and what is missing. Follow the Step 10.5 reporting rules for optional tools.
 - Keep the generated Solidity suite isolated under `test/fizz/` and the metadata/runtime files under `fizz_data/` unless the user explicitly asks for different paths.
 - Reuse existing project setup and test logic whenever possible; do not invent a deployment flow if the repo already has one.
 
@@ -25,6 +25,7 @@ Use `Echidna` and `Medusa` for invariant campaigns. Use `Foundry` for compilatio
 - `META_DIR`: `fizz_data` relative to `PROJECT_ROOT`. Pass `--meta-dir` to metadata steps.
 - Optional contract arguments narrow handler generation to specific contracts.
 - `--no-invariants` skips Step 9 only.
+- `--verify` requests Step 10.5 without a prompt. `--no-verify` takes precedence and skips it silently. With neither flag, offer once in guided mode only if eligible.
 - `--max` (or `--opus`, or "max quality") upgrades every subagent in this run from Sonnet to Opus. See "Subagent Model" below.
 - `--guided` / `--automatic` selects the run mode. See "Run Mode" below.
 
@@ -32,8 +33,8 @@ Use `Echidna` and `Medusa` for invariant campaigns. Use `Foundry` for compilatio
 
 The skill runs in one of two modes, resolved once at the start of the run and reused for every checkpoint below:
 
-- `{MODE} = "guided"` — the parent agent pauses for user input at key checkpoints: Step 3 (additional docs), Step 4 (interactive function picker UI), Step 4.5 (cost confirmation), Step 6 (setup review), Step 8 (per-cycle coverage decision), Step 9c (property review), Step 10 (fuzzer choice).
-- `{MODE} = "automatic"` — the parent agent never pauses. Step 4 runs with `--auto`, Step 8 loops up to 3 coverage cycles then proceeds, Step 10 defaults to Medusa, and the cost estimate from Step 4.5 is printed but not gated on user confirmation.
+- `{MODE} = "guided"` — the parent agent pauses for user input at key checkpoints: Step 3 (additional docs), Step 4 (interactive function picker UI), Step 4.5 (cost confirmation), Step 6 (setup review), Step 8 (per-cycle coverage decision), Step 9c (property review), Step 10 (fuzzer choice), and — only when its preconditions are met — Step 10.5 (optional symbolic verification).
+- `{MODE} = "automatic"` — the parent agent never pauses. Step 4 runs with `--auto`, Step 8 loops up to 3 coverage cycles then proceeds, Step 10 defaults to Medusa, Step 10.5 is skipped unless `--verify` was passed, and the cost estimate from Step 4.5 is printed but not gated on user confirmation.
 
 ### Resolving `{MODE}`
 
@@ -80,7 +81,7 @@ After the banner, resolve `{MODE}` per the "Run Mode" section and `{AGENT_MODEL}
 
 - **Question for `{MODE}`** — `header: "Run mode"`, `question: "How should I run?"`, options:
   - `label: "Automatic (Recommended)"`, `description: "Run end-to-end with no prompts."`
-  - `label: "Guided"`, `description: "Pause at 7 checkpoints: extra docs, entry-point picker (browser UI), cost confirm, setup review, per-cycle coverage decision, property review, fuzzer choice."`
+  - `label: "Guided"`, `description: "Pause at 7 checkpoints: extra docs, entry-point picker (browser UI), cost confirm, setup review, per-cycle coverage decision, property review, fuzzer choice (plus an optional 8th: symbolic verification, only if the project qualifies)."`
 - **Question for `{AGENT_MODEL}`** — `header: "Subagent model"`, `question: "Which model should drive the subagents?"`, options:
   - `label: "Sonnet (Recommended)"`, `description: "Default. Faster and cheaper for the 5 discovery agents, synthesizer, and 2 implementers."`
   - `label: "Opus"`, `description: "Higher quality but ~10× the cost. Equivalent to passing --max / --opus."`
@@ -108,6 +109,21 @@ Run sequentially:
    Echidna install guide: `https://secure-contracts.com/program-analysis/echidna/introduction/installation.html`
 10. If `medusa --version` fails, stop here. Medusa is required before proceeding with the rest of the workflow.
 11. If `echidna --version` fails but Foundry and Medusa are installed, you may continue, but keep the installation recommendation in the user-facing summary because Echidna is still expected for the full workflow.
+12. Check prerequisites for optional Step 10.5. It targets Echidna builds with the
+    [verification fixes in #1681](https://github.com/crytic/echidna/pull/1681) and bitwuzla.
+    First screen for the minimum version and solver.
+
+    ```bash
+    echidna --version 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -1 \
+      | awk -F. '{ if ($1 > 2 || ($1 == 2 && $2 >= 4)) print "echidna-symexec: version OK"; else print "echidna-symexec: too old (need >= 2.4)" }'
+    bitwuzla --version >/dev/null 2>&1 && echo "bitwuzla: present" || echo "bitwuzla: missing"
+    ```
+
+    Set `{SYMEXEC_AVAILABLE} = false` if either check fails or the build is known to lack
+    the fixes. Otherwise set it to `true`. Both the original 2.4.0 release and the PR build
+    print `Echidna 2.4.0`. If the build is unknown, defer the behavior check to Step 10.5a
+    so users who skip verification incur no compilation cost.
+13. Do **not** print anything about symbolic verification here, and do not treat either check as a blocker — Step 10.5 is optional and the fuzzing workflow does not need it. Just carry `{SYMEXEC_AVAILABLE}` forward.
 
 ## Step 2: Compile And Extract
 
@@ -529,6 +545,93 @@ If the user wants to explore further after the first campaign:
 - offer to increase the timeout or test limit
 - offer to adjust handler shapes based on coverage gaps observed during the campaign
 
+## Step 10.5: Prove Stateless Math (Optional — Echidna Verification Mode)
+
+**Reset before deciding.** Set `{VERIFICATION_STATUS} = skipped` and remove any previous
+`{PROJECT_ROOT}/{META_DIR}/verification-results.md`, even on a skip or a resumed run. Never
+infer that verification ran from an existing file. Apply these rules in order. Each skip
+goes directly to Step 11.
+
+1. Skip silently on `--no-verify` (takes precedence) or in automatic mode without `--verify`.
+2. If `{SYMEXEC_AVAILABLE} = false`, skip. Set `{VERIFICATION_STATUS} = missing-tools`
+   **only** if the user explicitly passed `--verify`.
+3. Skip if Step 10 has open violations or no eligible properties remain. Look for Step 9a
+   `CONVERSION_FUNCTIONS` and identities, round trips, rounding bounds or monotonicity in
+   `PROPERTIES.md`. Keep only single-call, stateless math with value-typed inputs and bounded loops.
+4. `--verify` proceeds without a prompt. In guided mode with **neither flag**, ask once and
+   proceed only on acceptance.
+
+> N properties check stateless math. Echidna can check them for all inputs within stated
+> bounds from one fixed initial state. This takes a separate harness and potentially minutes
+> to hours of solver time. Results may be inconclusive and expire when the build changes.
+> Run symbolic verification?
+
+### Step 10.5a: Prepare the harness
+
+Read [symbolic-verification.md](./references/symbolic-verification.md) first. Leave `FuzzTester`
+and the stateful campaign unchanged.
+
+1. Arrange cleanup as described below **before** copying any files. Stage `ProveMath.sol` and
+   `echidna-verify.yaml` from `{SKILL_PATH}/templates/symbolic/` in a new
+   `{PROJECT_ROOT}/{SUITE_DIR}/symbolic/`. If that path is occupied, use a fresh sibling
+   directory throughout this step. Leave existing files untouched.
+2. If the binary's revision is unknown, run the reference's build check once before adapting
+   the harness. Continue only on the expected results, including the deliberate failures.
+   For an incompatible binary, apply the missing-tools rule and clean up. For a build or
+   solver error, keep the diagnostic and go straight to cleanup.
+3. Select at most 10 properties. Prefer wrapping an existing stateless `testFuzz_*` with
+   `vm.assume` bounds (Pattern A). Otherwise deploy the target in the constructor and use
+   native assertions (Pattern B). Adapt the imports, initialization and `uint128` bounds.
+4. List only the selected `prove_*` names in `symExecTargets`. Run `{FUZZ_BUILD_CMD}`.
+   On a build error, keep the diagnostic and go straight to cleanup.
+
+### Step 10.5b: Check reachability and run
+
+Run from `{PROJECT_ROOT}` with the **same profile as `{FUZZ_BUILD_CMD}`** throughout.
+Prefix the command with `FOUNDRY_PROFILE=fuzz` if the build uses it. Otherwise leave the
+profile unchanged. Keep `cryticArgs: ["--foundry-compile-all"]` in the config.
+
+```bash
+echidna . --contract ProveMath --config {SUITE_DIR}/symbolic/echidna-verify.yaml --format text
+```
+
+1. **Run a negative control first** (reference, section 4). Temporarily force a failure after
+   the real check in each selected property. Require `failed!` for that method with an in-bounds
+   input reaching the deliberate failure. Investigate or drop any property that fails this
+   check, even if Echidna prints `verified`. If none remain, go straight to cleanup.
+   Never report controls as findings.
+2. Restore the clean source, rebuild, and run the same command for the remaining targets.
+   Repeat controls after harness, setup or build changes. Track the job through exit and
+   read each selected method's result line, including on non-zero exit.
+3. Follow the reference's warning table. Allow at most two tuning rounds per property.
+   Record anything still unresolved as inconclusive.
+
+### Step 10.5c: Clean up and record
+
+**On every exit**, including compilation failure, a failed control or cancellation, remove
+only the files created by this step and the staging directory if empty. An inherited test
+can run twice under `forge test` even with a `.sol` filename. If a clean harness exists,
+save it as `{META_DIR}/symbolic/ProveMath.sol.txt` with its config and logs before removal.
+Keep build checks and diagnostics separate from clean runs. Re-run
+`{FUZZ_BUILD_CMD}` before Step 11.
+
+On an incompatible build, preserve the missing-tools decision from Step 10.5a and proceed
+to Step 11. For other blockers that prevent results, explain the problem and leave the
+status at `skipped`. Only when the clean run produced results, write them to a fresh
+`{PROJECT_ROOT}/{META_DIR}/verification-results.md` and set `{VERIFICATION_STATUS} = ran`.
+Record the Echidna revision or build check, Foundry profile, Spec ID where available,
+result per property, elapsed time, warnings, control outcome, input bounds, models and
+concrete state after construction or `setUp()` (including relevant balances, supply and rates).
+
+- Preserve the printed bound (`verified up to 1 transaction`) and require a successful
+  negative control. `could not evaluate` because no call completed means the harness
+  or input domain needs attention. A proof does not establish that every input returns.
+- `passed` means no counterexample found, but the proof did not complete. Include the reason.
+  Missing, skipped or unevaluated methods give no proof.
+- For `failed!`, inspect the replay. A checked arithmetic panic (`0x11` or `0x12`) in
+  verification code is a failure even if execution never reached the assertion.
+  Investigate the harness, bounds and model before attributing it to the target.
+
 ## Step 11: Validate And Report
 
 Run:
@@ -566,9 +669,16 @@ If the campaign in Step 10 found property violations, generate a Foundry reprodu
 
 ### Final Report
 
-After validation succeeds, spawn the Report Writer subagent to synthesize the final report. Read `{SKILL_PATH}/agents/report-writer.md`, replace `{SKILL_PATH}` with the actual `{SKILL_PATH}`, `{PROJECT_ROOT}` with the actual `{PROJECT_ROOT}`, `{META_DIR}` with the actual `{META_DIR}`, and `{SUITE_DIR}` with the actual `{SUITE_DIR}`, then spawn as a `general-purpose` agent with `model: "{AGENT_MODEL}"`.
+If the verified code, assumptions or build settings changed during validation, remove
+`{PROJECT_ROOT}/{META_DIR}/verification-results.md` and reset `{VERIFICATION_STATUS} = skipped`.
 
-The agent reads the campaign outputs (coverage, corpus, `medusa-run.log`, `PROPERTIES.md`, `Properties.sol`, handler files, open TODOs) and writes `{PROJECT_ROOT}/{META_DIR}/report.md`.
+After validation succeeds, read `{SKILL_PATH}/agents/report-writer.md`. Substitute `{SKILL_PATH}`,
+`{PROJECT_ROOT}`, `{META_DIR}`, `{SUITE_DIR}` and the current run's `{VERIFICATION_STATUS}`
+(default `skipped`). Spawn the Report Writer as a `general-purpose` agent with `model: "{AGENT_MODEL}"`.
+
+The agent writes `{PROJECT_ROOT}/{META_DIR}/report.md` from the campaign outputs. Include the
+Symbolic Verification section only for `ran` with fresh results. For `missing-tools`, add just
+the one-line tooling note in Suite Overview. For `skipped`, omit both.
 
 The report-writer agent will also print the report content to the conversation (so the user sees it inline) and remind the user of the commands to run campaigns manually:
 

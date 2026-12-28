@@ -40,6 +40,26 @@ echidna . --contract FuzzTester --config echidna.yaml
 medusa fuzz --config medusa.json
 ```
 
+### Optional symbolic verification
+
+`fizz --verify` temporarily stages `ProveMath.sol` and `echidna-verify.yaml` under
+`test/fizz/symbolic/` by default. Adjust the path if you chose a different suite directory.
+It requires `bitwuzla` and an Echidna build with the
+[#1681 verification fixes](https://github.com/crytic/echidna/pull/1681). Run from the project root
+with the same Foundry profile as the suite build. If the build uses `FOUNDRY_PROFILE=fuzz`,
+prefix the command with it for both the negative control and the clean run.
+
+```bash
+echidna . --contract ProveMath \
+        --config test/fizz/symbolic/echidna-verify.yaml --format text
+```
+
+For each property, first confirm a deliberate failure after the target calls produces
+`failed!`. Restore the clean harness and rerun. Record `verified up to 1 transaction` within
+the recorded bounds and starting state. `passed` is inconclusive. Save the clean harness
+as `fizz_data/symbolic/ProveMath.sol.txt` with its config and logs. Remove the staged files
+even on failure so Forge does not run inherited tests twice.
+
 ## How To Read The Suite
 
 Recommended order:
