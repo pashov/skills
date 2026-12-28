@@ -169,7 +169,7 @@ function vault_secondary(uint8 selector, uint256 arg0, address arg1) public {
 }
 ```
 
-The unclamped secondary functions are all `internal` and not direct fuzz entry points.
+The unclamped secondary functions are all `internal` and not direct fuzz entry points. If one of them wraps a payable function, the dispatcher is `payable` and the stub forwards `msg.value`.
 
 This reduces the secondary functions' call frequency naturally — the fuzzer reaches them only when it happens to pick the matching selector value.
 
@@ -201,7 +201,7 @@ abstract contract VaultHandler is Properties {
 		if (actor.balance == 0) return;
 		amount = clampBetween(amount, 1, actor.balance);
 
-        Actor(actor).forceSendETH{value: amount}(address(vault));
+        Actor(payable(actor)).forceSendETH(address(vault), amount);
     }
 
 	function vault_donateERC20(uint256 amount) public {

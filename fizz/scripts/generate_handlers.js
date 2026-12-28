@@ -284,12 +284,11 @@ function buildHandler(contract) {
             const paramNames = func.inputs.map((inp, i) => paramName(inp, i));
             const funcParamStr = paramDecls.join(', ');
             const argStr = paramNames.join(', ');
-            const payableKw = isPayable ? ' payable' : '';
             const callValue = isPayable ? `{value: msg.value}` : '';
             const callHint = `${instanceName}.${func.name}${callValue}(${argStr})`;
 
             unclampedLines.push(
-                `    function ${prefix}(${funcParamStr}) internal${payableKw} {`,
+                `    function ${prefix}(${funcParamStr}) internal {`,
                 `        // TODO: wire call — ${callHint};`,
                 `    }`,
                 '',
@@ -299,9 +298,12 @@ function buildHandler(contract) {
         // Dispatcher function — last in the clamped section
         const dispatcherFullParams = dispParamStr ? `uint8 selector, ${dispParamStr}` : `uint8 selector`;
         const n = secondaryFuncs.length;
+        // solc rejects internal payable functions, so the dispatcher takes the ETH and the
+        // internal stubs forward msg.value.
+        const dispPayableKw = secondaryFuncs.some(f => f.stateMutability === 'payable') ? ' payable' : '';
 
         clampedLines.push(
-            `    function ${instanceName}_secondary(${dispatcherFullParams}) public {`,
+            `    function ${instanceName}_secondary(${dispatcherFullParams}) public${dispPayableKw} {`,
             `        selector = uint8(selector % ${n});`,
         );
 
