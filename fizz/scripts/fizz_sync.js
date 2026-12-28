@@ -171,19 +171,8 @@ function buildSnapshot() {
     const contracts = [];
     for (const sel of selection) {
         const fresh = contractsJsonByName.get(sel.name);
-        if (!fresh) {
-            // Contract removed from source — keep the old entry shape with an empty function list
-            // so diffSnapshots flags it as removed.
-            contracts.push({
-                name: sel.name,
-                sourcePath: sel.sourcePath,
-                sourceHash: null,
-                constructor: sel.constructor || { inputs: [], stateMutability: 'nonpayable' },
-                functions: [],
-                _removedFromSource: true,
-            });
-            continue;
-        }
+        // Contract removed from source: leave it out, so diffSnapshots flags it as removed.
+        if (!fresh) continue;
         const srcAbs = path.join(projectRoot, fresh.sourcePath);
         const tierMap = tierByContract.get(sel.name) || new Map();
         contracts.push({
@@ -415,9 +404,8 @@ function diffSnapshots(oldSnap, newSnap) {
         for (const f of c.functionsChanged) removedHandlerMethods.add(f.handlerMethodName);
     }
     for (const c of contractsRemoved) {
-        // Every handler method of a removed contract is dead — we approximate by the
-        // contract instance prefix.
-        removedHandlerMethods.add(`__contract_removed__:${c.name}`);
+        // Every handler method of a removed contract is dead.
+        for (const f of oldByName.get(c.name).functions) removedHandlerMethods.add(`${lcFirst(c.name)}_${f.name}`);
     }
 
     if (removedHandlerMethods.size > 0) {
@@ -432,7 +420,6 @@ function diffSnapshots(oldSnap, newSnap) {
         for (const file of scanFiles) {
             const content = fs.readFileSync(file, 'utf8');
             for (const dead of removedHandlerMethods) {
-                if (dead.startsWith('__contract_removed__:')) continue;
                 // Secondary-tier stubs are `_<instance>_<fn>`. `\b` never matches between that
                 // leading `_` and the name (both are word characters), so allow one `_` prefix.
                 const re = new RegExp(`(?:^|[^A-Za-z0-9_$])_?${dead}\\s*\\(`, 'm');
@@ -500,7 +487,7 @@ function printReport(report) {
         }
     }
     if (cs.removed.length) {
-        lines.push('│ - Contracts removed (in snapshot, gone from selection):    │');
+        lines.push('│ - Contracts removed (gone from selection or source):       │');
         for (const c of cs.removed) {
             lines.push(`│    ${c.name} — handler: ${c.handlerFile}`);
         }
@@ -589,7 +576,7 @@ function applyHandlerRegen(report) {
 
     // Build scoped selection from fresh contracts.json, preserving tiers from the old selection.
     // Unchanged functions keep their tier. Added functions default to "primary".
-    // Removed functions are dropped entirely.
+    // Removed functions are dropped entirely. Functions the user left out of the selection stay out.
     const oldSelectionByName = new Map(oldSelection.map(c => [c.name, c]));
     const scopedSelection = [];
     for (const name of driftedNames) {
@@ -602,13 +589,20 @@ function applyHandlerRegen(report) {
                 oldTierBySig.set(canonicalSignature(f), f.tier || 'primary');
             }
         }
-        scopedSelection.push({
-            ...fresh,
-            functions: (fresh.functions || []).map(f => ({
-                ...f,
-                tier: oldTierBySig.get(canonicalSignature(f)) || 'primary',
-            })),
-        });
+        const change = report.contracts.changed.find(c => c.name === name);
+        const addedSigs = new Set((change ? change.functionsAdded : []).map(f => f.signature));
+        const oldSigOf = new Map((change ? change.functionsChanged : []).map(f => [f.newSignature, f.oldSignature]));
+        // A newly added contract with no functions listed gets all of them.
+        const keepAll = !change && oldTierBySig.size === 0;
+        const functions = [];
+        for (const f of (fresh.functions || [])) {
+            const sig = canonicalSignature(f);
+            // A changed signature is listed under its old form, or its new one if sync already ran.
+            const oldTier = oldTierBySig.get(sig) || oldTierBySig.get(oldSigOf.get(sig));
+            if (!oldTier && !addedSigs.has(sig) && !keepAll) continue;
+            functions.push({ ...f, tier: oldTier || 'primary' });
+        }
+        scopedSelection.push({ ...fresh, functions });
     }
     const scopedPath = path.join(metaDir, 'sync-scoped-selection.json');
     fs.writeFileSync(scopedPath, JSON.stringify(scopedSelection, null, 2));

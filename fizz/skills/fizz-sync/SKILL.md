@@ -169,7 +169,7 @@ node {SKILL_PATH}/../../scripts/fizz_sync.js {PROJECT_ROOT} --apply-handlers
 The script:
 - Regenerates handler files for contracts listed in `report.contracts.added` and `report.contracts.changed`.
 - Creates `<name>Handler.sol.pre-sync.bak` backups next to each regenerated file.
-- Uses the existing `generate_handlers.js` under the hood with a scoped selection file, so tier assignments are respected.
+- Uses the existing `generate_handlers.js` under the hood with a scoped selection file, so tier assignments are respected and functions the user excluded stay excluded.
 
 After the script runs, for each regenerated handler:
 
@@ -180,7 +180,7 @@ After the script runs, for each regenerated handler:
 
 ### 4c. Handle orphan handlers
 
-For every entry in `report.handlers.orphan`, the contract no longer exists in the selection. Offer the user two choices:
+For every entry in `report.handlers.orphan`, the contract no longer exists in the selection or in the source. Offer the user two choices:
 
 1. **Delete** — remove the handler file entirely and remove its inheritance line from `handlers/Handlers.sol`. Also remove any `contract_handler` field wiring.
 2. **Quarantine** — leave the file in place but rename it `<name>Handler.sol.orphan` so `generate_suite.js` does not re-pick it up, and comment out its inheritance line in `Handlers.sol` with a `// FUZZ-SYNC: orphan — contract removed` marker.
