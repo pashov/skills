@@ -115,12 +115,15 @@ function findSolFiles(dir) {
 }
 
 /**
- * Extract contract names from a .sol file via regex (strips comments first).
+ * Extract contract names from a .sol file via regex (strips comments and strings first).
  */
 function findContracts(filePath) {
-    let contents = fs.readFileSync(filePath, 'utf-8')
-        .replace(/\/\/.*$/gm, '')           // single-line comments
-        .replace(/\/\*[\s\S]*?\*\//g, '');  // multi-line comments
+    // One pass over comments and strings: removing // comments first also cut the closing */
+    // of `/* https://... */`, and everything up to the next */ was dropped with it.
+    const contents = fs.readFileSync(filePath, 'utf-8').replace(
+        /\/\*[\s\S]*?\*\/|\/\/[^\r\n]*|"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'/g,
+        m => (m[0] === '/' ? ' ' : '""')
+    );
 
     const contractRegex = /\bcontract\s+([a-zA-Z0-9_]+)\b/g;
     const contracts = [];
