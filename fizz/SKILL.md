@@ -25,6 +25,7 @@ Use `Echidna` and `Medusa` for invariant campaigns. Use `Foundry` for compilatio
 - `META_DIR`: `fizz_data` relative to `PROJECT_ROOT`. Pass `--meta-dir` to metadata steps.
 - Optional contract arguments narrow handler generation to specific contracts.
 - `--no-invariants` skips Step 9 only.
+- `--steer` runs the Step 10 campaign on Echidna with its MCP server and steers it when coverage plateaus (Echidna >= 2.4). `--no-steer` skips it without asking. Default: offered once in guided mode when Echidna is chosen, skipped in automatic mode. See "Steering the Echidna Campaign" in Step 10.
 - `--max` (or `--opus`, or "max quality") upgrades every subagent in this run from Sonnet to Opus. See "Subagent Model" below.
 - `--guided` / `--automatic` selects the run mode. See "Run Mode" below.
 
@@ -32,8 +33,8 @@ Use `Echidna` and `Medusa` for invariant campaigns. Use `Foundry` for compilatio
 
 The skill runs in one of two modes, resolved once at the start of the run and reused for every checkpoint below:
 
-- `{MODE} = "guided"` — the parent agent pauses for user input at key checkpoints: Step 3 (additional docs), Step 4 (interactive function picker UI), Step 4.5 (cost confirmation), Step 6 (setup review), Step 8 (per-cycle coverage decision), Step 9c (property review), Step 10 (fuzzer choice).
-- `{MODE} = "automatic"` — the parent agent never pauses. Step 4 runs with `--auto`, Step 8 loops up to 3 coverage cycles then proceeds, Step 10 defaults to Medusa, and the cost estimate from Step 4.5 is printed but not gated on user confirmation.
+- `{MODE} = "guided"` — the parent agent pauses for user input at key checkpoints: Step 3 (additional docs), Step 4 (interactive function picker UI), Step 4.5 (cost confirmation), Step 6 (setup review), Step 8 (per-cycle coverage decision), Step 9c (property review), Step 10 (fuzzer choice, plus a one-time steering offer when Echidna >= 2.4 is chosen).
+- `{MODE} = "automatic"` — the parent agent never pauses. Step 4 runs with `--auto`, Step 8 loops up to 3 coverage cycles then proceeds, Step 10 defaults to Medusa (or Echidna with steering when `--steer` is passed), and the cost estimate from Step 4.5 is printed but not gated on user confirmation.
 
 ### Resolving `{MODE}`
 
@@ -108,6 +109,14 @@ Run sequentially:
    Echidna install guide: `https://secure-contracts.com/program-analysis/echidna/introduction/installation.html`
 10. If `medusa --version` fails, stop here. Medusa is required before proceeding with the rest of the workflow.
 11. If `echidna --version` fails but Foundry and Medusa are installed, you may continue, but keep the installation recommendation in the user-facing summary because Echidna is still expected for the full workflow.
+12. Resolve `{ECHIDNA_MCP_AVAILABLE}`: whether the Echidna campaign in Step 10 can be steered over MCP. It needs Echidna >= 2.4:
+
+    ```bash
+    echidna --version 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -1 \
+      | awk -F. 'END { print ($1 > 2 || ($1 == 2 && $2 >= 4)) ? "MCP_YES" : "MCP_NO" }'
+    ```
+
+    Set `{ECHIDNA_MCP_AVAILABLE} = true` only for the exact output `MCP_YES`. Otherwise set it to false. Carry this flag silently to Step 10.
 
 ## Step 2: Compile And Extract
 
@@ -476,29 +485,42 @@ If a property is low-confidence after implementation, prefer a commented TODO ov
 
 ## Step 10: Run Campaigns
 
-After invariant generation and validation, run a full fuzzing campaign to find property violations.
+At the start of Step 10, remove any previous `{PROJECT_ROOT}/{META_DIR}/steering-log.md`, even for an unsteered run. Do this once, keeping the log across restarts within this step.
 
 ### Fuzzer Selection
 
+Decide whether to steer **before launching a wrapper**. `--no-steer` takes precedence and skips the steering prompt. Otherwise, if `--steer` was requested and `{ECHIDNA_MCP_AVAILABLE} = true`, choose Echidna with steering in either mode and skip both prompts. If steering was requested but unavailable, explain once that it requires Echidna >= 2.4.
+
+If the fuzzer is still undecided, follow the run mode.
+
 - `{MODE} = "automatic"`: default to **Medusa** — faster with multi-worker parallelism and better suited for initial runs.
 - `{MODE} = "guided"`: ask the user *"Which fuzzer for this campaign — Medusa (default, parallel workers) or Echidna?"* and use their answer. If they express no preference, default to Medusa.
+  If they choose Echidna, MCP is available and neither flag was passed, ask once *"Should I monitor coverage and steer this campaign over MCP if progress stalls?"* Enable steering only if they accept.
 
 Do not run both fuzzers simultaneously — this consumes excessive resources and can cause system instability or crashes. Campaign Iteration (below) is where a complementary run on the other fuzzer is offered.
 
 ### Running the Campaign
 
-Run the wrapper for the chosen fuzzer, either **Medusa** or **Echidna** (ONLY ONE), asynchronously using the agent's command-execution tool, then wait for that tracked background job to finish — the wrapper exits when the fuzzer's own stop condition triggers or the `--timeout` is reached. Both wrappers start a temporary local browser log viewer and print its URL, but do not open the browser by default; read the viewer URL from the wrapper output and provide it to the user. Add `--logs` to the command only if the user asks for the viewer to open in their browser automatically.
+Start exactly one of the following commands as a tracked background job. Share the log viewer URL printed by the wrapper. Add `--logs` only if the user asks to open it in a browser. For an unsteered run, wait for the job to finish. For a steered run, continue to "Steering the Echidna Campaign" while the job runs.
 
-For **Medusa**, run this command:
+**Medusa**
 
 ```
 node {SKILL_PATH}/scripts/run_medusa.js {PROJECT_ROOT} --meta-dir {META_DIR} --timeout 600
 ```
 
-For **Echidna**, run this command:
+**Echidna without steering**
 
 ```
 node {SKILL_PATH}/scripts/run_echidna.js {PROJECT_ROOT} --meta-dir {META_DIR} --timeout 600
+```
+
+**Echidna with steering**
+
+Read [echidna-mcp.md](./references/echidna-mcp.md) before launching.
+
+```
+node {SKILL_PATH}/scripts/run_echidna.js {PROJECT_ROOT} --meta-dir {META_DIR} --timeout 1800 --server 8080
 ```
 
 If Echidna fails with `unlinked libraries detected in bytecode`, link the libraries in `echidna.yaml`:
@@ -509,6 +531,15 @@ cryticArgs: ["--compile-libraries=(Lib1,0xf1), (Lib2,0xf2)"]
 ```
 
 Replace `Lib1`, `Lib2` with the actual library names and `0xf1`, `0xf2` with the desired deployment addresses.
+
+### Steering the Echidna Campaign (Optional — Echidna MCP)
+
+Only follow this section for the job launched with `--server`.
+
+1. Wait for `MCP server listening on http://127.0.0.1:8080/mcp` in that job's output. If it exits first, inspect the log and skip polling.
+2. Follow the [steering loop](./references/echidna-mcp.md#4-the-steering-loop) for at most five rounds. Append each round to `{PROJECT_ROOT}/{META_DIR}/steering-log.md`.
+3. Frequent reverts alone do not prove a handler bug. Leave the handler unchanged if a state prerequisite is missing. For a confirmed handler defect, stop the tracked job and wait for it to exit before fixing and rebuilding. Restart with the same command plus `--append-log` to preserve earlier output.
+4. Wait for the wrapper to finish. Count only violations reported by the campaign itself.
 
 ### Interpreting Results
 
@@ -568,7 +599,7 @@ If the campaign in Step 10 found property violations, generate a Foundry reprodu
 
 After validation succeeds, spawn the Report Writer subagent to synthesize the final report. Read `{SKILL_PATH}/agents/report-writer.md`, replace `{SKILL_PATH}` with the actual `{SKILL_PATH}`, `{PROJECT_ROOT}` with the actual `{PROJECT_ROOT}`, `{META_DIR}` with the actual `{META_DIR}`, and `{SUITE_DIR}` with the actual `{SUITE_DIR}`, then spawn as a `general-purpose` agent with `model: "{AGENT_MODEL}"`.
 
-The agent reads the campaign outputs (coverage, corpus, `medusa-run.log`, `PROPERTIES.md`, `Properties.sol`, handler files, open TODOs) and writes `{PROJECT_ROOT}/{META_DIR}/report.md`.
+Tell the agent which fuzzer ran in Step 10. It reads the corresponding campaign log (`medusa-run.log` or `echidna-run.log`) and suite outputs and writes `{PROJECT_ROOT}/{META_DIR}/report.md`. Include Campaign Steering only if this run recorded rounds in `{PROJECT_ROOT}/{META_DIR}/steering-log.md`.
 
 The report-writer agent will also print the report content to the conversation (so the user sees it inline) and remind the user of the commands to run campaigns manually:
 
